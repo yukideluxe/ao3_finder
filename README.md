@@ -36,6 +36,7 @@ To add a site, add its address to both `host_permissions` and `content_scripts.m
 | Stats box, then title, author and "Summary:" | A full work page header |
 | Stats box, then title and author, cut right below the author | No "Summary:" visible |
 | Title, author and "Summary:", cut above the title | No stats box visible |
+| Title, author, then an "Edit Chapter" button or a "Chapter 5" heading | The author's own view, or a later chapter |
 | A listing: "Title by Author", tags, then the stats | Search results or a tag page |
 
 The stats box is the block with `Words:`, `Chapters:`, `Kudos:`, `Hits:`, `Bookmarks:`.
@@ -114,6 +115,9 @@ Details worth knowing:
 - Feeds show small thumbnails. The extension reads the largest copy listed in the image's `srcset`, so the letters are sharp enough.
 - Feeds delete a post when it scrolls away and rebuild it later. Answers are remembered per image address, so the rebuilt post gets its button back without reading the image again.
 - Images smaller than 100 pixels on either side are skipped.
+- Each AO3-looking image is read twice: once whole, then only the strip that holds the title and author. Read as part of the whole image, the text reader sometimes skips a big title line. Other images are read once.
+- A button exists only while its image is on screen. It is removed when the image scrolls away, is hidden or is deleted (for example when an enlarged image is closed), and comes back when the image does.
+- An image that could not be read (for example a failed download) is tried again the next time it comes on screen.
 
 ## Development
 

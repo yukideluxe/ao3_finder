@@ -86,5 +86,17 @@ assert.equal(
   'no stats box and too much text above "Summary:" gets no button',
 );
 
+assert.deepEqual(
+  parseAo3Screenshot('Example Work\nTitle Two\nExampleAuthor42\n\n— Edit Chapter\n\nChapter 3: Chapter 3:\n\nExample\n< hd Mm O\nExample story text that is cut'),
+  { title: 'Example Work Title Two', author: 'ExampleAuthor42' },
+  'the author\'s own view: an "Edit Chapter" button sits between the author and the chapter heading',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('Series:\nPart 1 of An Example Series\nStats:\nPublished: 2025-11-18 Words: 3,150 Chapters: 1/1\nHits: 0\nexample title\nexample__author_three\nSummary:\n\nExample summary text.'),
+  { title: 'example title', author: 'example__author_three' },
+  'series line above the stats, double underscore in the author name',
+);
+
 assert.equal(parseAo3Screenshot('a cat photo taken by me'), null, 'non-AO3 image is ignored');
 console.log('ok');

@@ -6,10 +6,13 @@ const AO3_SEARCH_TIME_LIMIT = 8000; // ms; AO3 can be slow, and the button shoul
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type !== 'find-ao3-work') return;
-  readImage(message.imageUrl).then(sendResponse, (error) => {
-    console.warn('[AO3 Finder] could not read image', message.imageUrl, error);
-    sendResponse(null);
-  });
+  readImage(message.imageUrl).then(
+    (work) => sendResponse({ work }),
+    (error) => {
+      console.warn('[AO3 Finder] could not read image', message.imageUrl, error);
+      sendResponse({ failed: true }); // the page will ask again next time it sees this image
+    },
+  );
   return true; // keep sendResponse alive for the async reply
 });
 
@@ -20,22 +23,33 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 async function readImage(imageUrl) {
   if (chrome.offscreen) {
     await ensureOffscreenDocument();
-    return chrome.runtime.sendMessage({ type: 'ocr-and-search', imageUrl });
+    const reply = await chrome.runtime.sendMessage({ type: 'ocr-and-search', imageUrl });
+    if (reply.error) throw new Error(reply.error);
+    return reply.work;
   }
   const { findAo3Work } = await import('./ocr.js');
   return findAo3Work(imageUrl);
 }
 
-let creatingOffscreen;
-async function ensureOffscreenDocument() {
-  if (await chrome.offscreen.hasDocument()) return;
-  creatingOffscreen ??= chrome.offscreen.createDocument({
+// One promise shared by every image request. Checking `hasDocument()` per request is not
+// enough: while the page is still loading it already "exists" but cannot receive messages yet,
+// so a request arriving in that moment would be lost.
+let offscreenDocumentReady;
+function ensureOffscreenDocument() {
+  offscreenDocumentReady ??= createOffscreenDocument().catch((error) => {
+    offscreenDocumentReady = undefined; // let the next image try again
+    throw error;
+  });
+  return offscreenDocumentReady;
+}
+
+async function createOffscreenDocument() {
+  if (await chrome.offscreen.hasDocument()) return; // left over from before this service worker restarted
+  await chrome.offscreen.createDocument({
     url: 'offscreen.html',
     reasons: ['WORKERS'],
     justification: 'Run Tesseract OCR on screenshots',
   });
-  await creatingOffscreen;
-  creatingOffscreen = null;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

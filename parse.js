@@ -8,7 +8,8 @@
 //               The screenshot may be cut so the stats box or the summary is missing.
 //   Listing:    one line "Title by Author", then tags and summary, then the stats.
 const AO3_STAT_LABELS = ['Words:', 'Chapters:', 'Kudos:', 'Hits:', 'Bookmarks:', 'Published:'];
-const LINE_AFTER_WORK_HEADER = /^(Summary|Notes|Chapter \d+|Chapter Text|Work Text):?/i;
+// "Edit Chapter" is a button AO3 shows the author, right under their name.
+const LINE_AFTER_WORK_HEADER = /^(Summary|Notes|Chapter \d+|Chapter Text|Work Text):?|Edit Chapter$/i;
 const LISTING_HEADER = /^(.+) by (.+)$/;
 const TRAILING_LISTING_DATE = /\s+\d{1,2} [A-Z][a-z]{2} \d{4}$/; // "03 Dec 2026" sits right of the header
 
@@ -45,16 +46,22 @@ function parseListing(lines) {
   return { title, author };
 }
 
-function parseWorkPage(lines, hasStatsBox) {
+// Where the title and author sit in a work page: the lines from `headerStart` up to,
+// but not including, `headerEnd`. `hasSummary` is false when nothing marks the end.
+export function findWorkHeader(lines) {
   let lastStatsLine = lines.findLastIndex(hasStatLabel); // -1 when the stats box is cut off
   // The last number can wrap onto its own line: "... Hits:" then "133,492".
   const lastNumberWrapped = lines[lastStatsLine]?.endsWith(':') && /^[\d,]+$/.test(lines[lastStatsLine + 1] ?? '');
   if (lastNumberWrapped) lastStatsLine++;
 
   const headerStart = lastStatsLine + 1;
-  let headerEnd = lines.findIndex((line, index) => index >= headerStart && LINE_AFTER_WORK_HEADER.test(line));
-  const hasSummary = headerEnd !== -1;
-  if (!hasSummary) headerEnd = lines.length;
+  const lineAfterHeader = lines.findIndex((line, index) => index >= headerStart && LINE_AFTER_WORK_HEADER.test(line));
+  const hasSummary = lineAfterHeader !== -1;
+  return { headerStart, headerEnd: hasSummary ? lineAfterHeader : lines.length, hasSummary };
+}
+
+function parseWorkPage(lines, hasStatsBox) {
+  const { headerStart, headerEnd, hasSummary } = findWorkHeader(lines);
 
   const headerLineCount = headerEnd - headerStart;
   if (!hasStatsBox && !hasSummary) return null; // nothing says this is AO3
