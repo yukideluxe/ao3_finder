@@ -38,6 +38,7 @@ To add a site, add its address to both `host_permissions` and `content_scripts.m
 | Title, author and "Summary:", cut above the title | No stats box visible |
 | Title, author, then an "Edit Chapter" button or a "Chapter 5" heading | The author's own view, or a later chapter |
 | A listing: "Title by Author", tags, then the stats | Search results or a tag page |
+| A comment: "commenter on Title", then "2 hours ago" | The author's comment inbox. The author is not shown, so the search uses the title only |
 
 The stats box is the block with `Words:`, `Chapters:`, `Kudos:`, `Hits:`, `Bookmarks:`.
 

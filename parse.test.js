@@ -98,5 +98,30 @@ assert.deepEqual(
   'series line above the stats, double underscore in the author name',
 );
 
+const commentInInbox = `« AL = TRC 100,
+4 archiveofourown.org coe
+Vv Reply () Select
+examplecommenter on An example work title.
+yes 2 hours ago
+This is an example comment and
+it has a second line.`;
+assert.deepEqual(
+  parseAo3Screenshot(commentInInbox),
+  { title: 'An example work title.', author: null },
+  'comment in the inbox: "commenter on Title" then its age, no author shown',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('examplecommenter on An example work title that\nwraps here.\n3 days ago\nLoved it'),
+  { title: 'An example work title that wraps here.', author: null },
+  'comment whose title wraps onto a second line',
+);
+
+assert.equal(
+  parseAo3Screenshot('Person A on Vacation\nLook at this beach\nSo sunny\nBest trip ever\n2 hours ago'),
+  null,
+  '"someone on something" without an age right below it gets no button',
+);
+
 assert.equal(parseAo3Screenshot('a cat photo taken by me'), null, 'non-AO3 image is ignored');
 console.log('ok');

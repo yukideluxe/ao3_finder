@@ -1,4 +1,5 @@
 // Reads the text in an image and returns { title, author } when it is an AO3 screenshot.
+// `author` is null when the screenshot does not show it.
 // Loaded by offscreen.js in Chrome and by background.js in Firefox. Both load
 // lib/tesseract.min.js first, which defines the global `Tesseract`.
 import { parseAo3Screenshot, findWorkHeader } from './parse.js';
@@ -29,7 +30,8 @@ export async function findAo3Work(imageUrl) {
 
   const { headerStart, headerEnd, hasSummary } = findWorkHeader(lineTexts);
   const hasStatsAboveHeader = headerStart > 0;
-  if (!hasStatsAboveHeader && !hasSummary) return null; // nothing AO3-like, skip the second read
+  // No work page header to read again: the one read is enough to decide.
+  if (!hasStatsAboveHeader && !hasSummary) return parseAo3Screenshot(wholeImage.text);
 
   // Second read: only the band that holds the title and author, between the stats box and
   // "Summary:". Read as part of the whole image, Tesseract sometimes skips a big title

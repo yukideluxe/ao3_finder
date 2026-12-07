@@ -1,16 +1,21 @@
 // Turns the OCR text of an AO3 screenshot into { title, author }, or null when the
-// image is not an AO3 screenshot.
+// image is not an AO3 screenshot. `author` is null when the screenshot does not show it.
 //
-// Two kinds of screenshot are understood:
+// Three kinds of screenshot are understood:
 //
 //   Work page:  stats box ("... Hits: 1,055"), then the title (can wrap over several
 //               lines), then the author, then "Summary:" / "Notes:".
 //               The screenshot may be cut so the stats box or the summary is missing.
 //   Listing:    one line "Title by Author", then tags and summary, then the stats.
+//   Comment:    one line "commenter on Title", then "2 hours ago", then the comment.
+//               This is the author's inbox, so the work's author is not shown.
 const AO3_STAT_LABELS = ['Words:', 'Chapters:', 'Kudos:', 'Hits:', 'Bookmarks:', 'Published:'];
 // "Edit Chapter" is a button AO3 shows the author, right under their name.
 const LINE_AFTER_WORK_HEADER = /^(Summary|Notes|Chapter \d+|Chapter Text|Work Text):?|Edit Chapter$/i;
 const LISTING_HEADER = /^(.+) by (.+)$/;
+const COMMENT_HEADER = /^\S+ on (.+)$/;
+const COMMENT_AGE = /\b\d+ (second|minute|hour|day|week|month|year)s? ago\b/;
+const MAX_LINES_FROM_COMMENT_HEADER_TO_AGE = 3; // a long title wraps before the "2 hours ago" line
 const TRAILING_LISTING_DATE = /\s+\d{1,2} [A-Z][a-z]{2} \d{4}$/; // "03 Dec 2026" sits right of the header
 
 // Cut below the author: nothing marks where the title and author end, so only trust it
@@ -29,7 +34,22 @@ export function parseAo3Screenshot(ocrText) {
 
   // Only a work page's stats box has "Published:". A listing shows the date without a label.
   const couldBeListing = hasStatsBox && !ocrText.includes('Published:');
-  return (couldBeListing && parseListing(lines)) || parseWorkPage(lines, hasStatsBox);
+  return (couldBeListing && parseListing(lines)) || parseWorkPage(lines, hasStatsBox) || parseComment(lines);
+}
+
+function parseComment(lines) {
+  for (let headerLine = 0; headerLine < lines.length; headerLine++) {
+    const header = lines[headerLine].match(COMMENT_HEADER);
+    if (!header) continue;
+
+    const linesAfterHeader = lines.slice(headerLine + 1, headerLine + 1 + MAX_LINES_FROM_COMMENT_HEADER_TO_AGE);
+    const ageLine = linesAfterHeader.findIndex((line) => COMMENT_AGE.test(line));
+    if (ageLine === -1) continue;
+
+    const wrappedTitleLines = linesAfterHeader.slice(0, ageLine);
+    return { title: [header[1], ...wrappedTitleLines].join(' '), author: null };
+  }
+  return null;
 }
 
 function hasStatLabel(line) {

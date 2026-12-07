@@ -78,9 +78,10 @@ function largestImageUrl(image) {
 }
 
 function addBadge(image, work) {
-  const searchUrl =
-    'https://archiveofourown.org/works/search?' +
-    new URLSearchParams({ 'work_search[title]': work.title, 'work_search[creators]': work.author });
+  // Some screenshots (a comment in the inbox) show the title but not the author.
+  const searchFields = { 'work_search[title]': work.title };
+  if (work.author) searchFields['work_search[creators]'] = work.author;
+  const searchUrl = 'https://archiveofourown.org/works/search?' + new URLSearchParams(searchFields);
 
   const badge = document.createElement('a');
   const showOnBadge = (workUrl) => {
@@ -90,7 +91,7 @@ function addBadge(image, work) {
   showOnBadge(workUrlBySearchUrl.get(searchUrl));
   badge.target = '_blank';
   badge.rel = 'noopener';
-  badge.title = `${work.title} by ${work.author}`;
+  badge.title = work.author ? `${work.title} by ${work.author}` : work.title;
   Object.assign(badge.style, {
     position: 'absolute', zIndex: 2147483647, padding: '6px 10px', borderRadius: '6px',
     background: '#990000', color: '#fff', font: 'bold 13px sans-serif', textDecoration: 'none',
