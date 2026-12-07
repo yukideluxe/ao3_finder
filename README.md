@@ -1,0 +1,135 @@
+# AO3 Finder
+
+A browser extension that spots screenshots of [Archive of Our Own](https://archiveofourown.org) works on social networks and puts a button on them to find the work.
+
+People share AO3 screenshots without a link. AO3 Finder reads the title and author out of the picture, so one click takes you to the work.
+
+Unofficial project. Not affiliated with AO3 or the Organization for Transformative Works.
+
+## What it does
+
+1. You scroll past an image on a supported site.
+2. The extension reads the text in the image, on your computer.
+3. If the image is an AO3 screenshot, a red button appears on its top-left corner: `🔎 Find on AO3: <title>`.
+4. You click the button. Only now does the extension ask AO3's search for that title and author.
+   - **One work found:** the work opens in a new tab. The button turns into `📖 <title> on AO3`, a direct link.
+   - **None or several found, or AO3 does not answer within 8 seconds:** the AO3 search page opens in a new tab.
+
+## Where it runs
+
+**Browsers**
+
+| Browser | Works |
+|---|---|
+| Chrome, and Chrome-based browsers (Edge, Brave, Arc) | Yes |
+| Firefox 128 or newer | Yes |
+| Safari | No |
+
+**Sites:** Threads, Instagram, Facebook, X/Twitter, Tumblr, Bluesky, Reddit.
+
+To add a site, add its address to both `host_permissions` and `content_scripts.matches` in `manifest.json`. If the site serves its images from a different address (a CDN), add that address to `host_permissions` too.
+
+## Which screenshots it recognises
+
+| Screenshot shows | Example |
+|---|---|
+| Stats box, then title, author and "Summary:" | A full work page header |
+| Stats box, then title and author, cut right below the author | No "Summary:" visible |
+| Title, author and "Summary:", cut above the title | No stats box visible |
+| A listing: "Title by Author", tags, then the stats | Search results or a tag page |
+
+The stats box is the block with `Words:`, `Chapters:`, `Kudos:`, `Hits:`, `Bookmarks:`.
+
+It works with AO3's light and dark themes.
+
+## Install
+
+There is no store version. You download the folder and load it yourself.
+
+**First, fetch the text reader** (needs [Node.js](https://nodejs.org)):
+
+```bash
+npm install
+```
+
+This downloads Tesseract and copies the files the extension needs into `lib/`. Without this step the extension loads but never shows a button.
+
+**Chrome**
+
+1. Open `chrome://extensions`.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick this folder.
+
+**Firefox**
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…**.
+3. Pick the `manifest.json` file in this folder.
+
+Firefox removes temporary add-ons when it closes, so repeat these steps after a restart. A permanent install needs the extension to be signed by Mozilla.
+
+After changing any file, click the reload button for the extension on the same page, then reload the website.
+
+## Privacy
+
+- Text reading happens on your computer. Images are not uploaded anywhere.
+- To read an image, the extension downloads it a second time from the site that serves it.
+- AO3 is contacted only when you click a button. That request uses your AO3 login if you have one, so you see the same results as on the site.
+- The extension runs only on the sites listed above.
+
+## Known limits
+
+- **Large decorative title fonts can be misread.** In one test screenshot a word in the title came out as three broken pieces. The button still appears, but the AO3 search for the wrong title finds nothing.
+- **A work page with no summary** shows story text right under the author. When the screenshot includes more than 4 lines after the stats box and no "Summary:", it gets no button.
+- **A listing title that wraps onto two lines** keeps only its last line.
+- **Listing screenshots** were only tested with typed text, not with a real screenshot.
+- **Full phone screenshots cut above the title** may include the clock or address bar as part of the title.
+- **Images inside embedded frames** are skipped.
+- **English only.** The text reader ships with English data.
+- **Not tested on the real social sites yet.** It was tested on a local page that imitates a feed: small thumbnails, posts that are removed and rebuilt, images that load late.
+- In Chrome, the automated test browser was refused by AO3 as a robot, so the "one work found" step was only confirmed in Firefox.
+
+When something fails, the browser console shows a message starting with `[AO3 Finder]`.
+
+## How it works
+
+| File | Job |
+|---|---|
+| `manifest.json` | Tells the browser which file does what, and which sites the extension may run on. |
+| `content.js` | Runs inside the web page. Watches images as they scroll into view, asks for them to be read, and adds the button. |
+| `background.js` | Gets each image read, and on click asks AO3 and opens the tab. |
+| `ocr.js` | Downloads an image and reads its text with Tesseract. |
+| `offscreen.html`, `offscreen.js` | Chrome only. A hidden page that runs `ocr.js`. |
+| `parse.js` | Decides from the text whether the image is an AO3 screenshot, and picks out the title and author. |
+| `parse.test.js` | Tests for `parse.js`. The works and authors in it are made up; the layout copies real screenshots. |
+| `lib/` | Tesseract, the program that turns pictures of letters into text. Not in git: `npm install` fills it. |
+| `copy-ocr-files.js` | Runs after `npm install` and copies the Tesseract files from `node_modules/` into `lib/`. |
+| `package.json` | Lists the exact Tesseract versions to download. |
+| `icons/` | The extension icon. `icon.svg` is the drawing, the `.png` files are made from it. |
+
+Chrome and Firefox differ in one place. Chrome runs `background.js` as a service worker, which cannot run Tesseract, so the reading is handed to the hidden offscreen page. Firefox runs `background.js` as a normal hidden page, so the reading happens there directly. `background.js` picks the right path by checking whether `chrome.offscreen` exists.
+
+Details worth knowing:
+
+- Feeds show small thumbnails. The extension reads the largest copy listed in the image's `srcset`, so the letters are sharp enough.
+- Feeds delete a post when it scrolls away and rebuild it later. Answers are remembered per image address, so the rebuilt post gets its button back without reading the image again.
+- Images smaller than 100 pixels on either side are skipped.
+
+## Development
+
+Run the parser tests:
+
+```bash
+npm test
+```
+
+To handle a new kind of screenshot, add its text to `parse.test.js` first, then change `parse.js` until the test passes. Use made-up titles and authors in the tests, not real works.
+
+To update Tesseract, change the version in `package.json` and run `npm install` again.
+
+## Credits
+
+- Text reading by [Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 and tesseract.js-core 5.1.1, with English data from `@tesseract.js-data/eng`. All Apache-2.0 licensed and downloaded by `npm install`.
+- "Archive of Our Own" and "AO3" belong to the Organization for Transformative Works. The icon uses plain "AO3" lettering, not the official logo.
+
+This project has no license file yet.

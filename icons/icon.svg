@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- the screenshot: dark AO3 work page with stats box, title, author, summary -->
+  <rect x="14" y="4" width="88" height="116" rx="9" fill="#333" stroke="#8a8a8a" stroke-width="2"/>
+  <rect x="22" y="12" width="72" height="20" rx="2" fill="#3c3c3c" stroke="#777" stroke-width="1.5"/>
+  <rect x="27" y="17" width="50" height="3" fill="#bbb"/>
+  <rect x="27" y="24" width="36" height="3" fill="#bbb"/>
+  <rect x="30" y="42" width="56" height="8" rx="1" fill="#fff"/>
+  <rect x="42" y="54" width="32" height="8" rx="1" fill="#fff"/>
+  <rect x="44" y="68" width="28" height="4" fill="#ccc"/>
+  <rect x="24" y="80" width="68" height="3" fill="#999"/>
+  <rect x="24" y="87" width="68" height="3" fill="#999"/>
+
+  <!-- magnifier over the title -->
+  <line x1="98" y1="82" x2="118" y2="102" stroke="#fff" stroke-width="15" stroke-linecap="round"/>
+  <line x1="98" y1="82" x2="118" y2="102" stroke="#990000" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="80" cy="62" r="25" fill="#fff" fill-opacity=".18" stroke="#fff" stroke-width="8"/>
+  <circle cx="80" cy="62" r="25" fill="none" stroke="#990000" stroke-width="3"/>
+
+  <!-- AO3 label in the archive's red -->
+  <rect x="2" y="90" width="68" height="34" rx="8" fill="#990000" stroke="#fff" stroke-width="3"/>
+  <text x="36" y="116" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="bold" font-size="27" fill="#fff">AO3</text>
+</svg>

@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "AO3 Finder",
+  "version": "1.0",
+  "description": "Spots AO3 screenshots on social networks and adds a link to the work.",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "permissions": ["offscreen"],
+  "host_permissions": [
+    "https://archiveofourown.org/*",
+    "*://*.threads.net/*", "*://*.threads.com/*", "*://*.instagram.com/*", "*://*.facebook.com/*",
+    "*://*.fbcdn.net/*", "*://*.cdninstagram.com/*",
+    "*://*.x.com/*", "*://*.twitter.com/*", "*://*.twimg.com/*",
+    "*://*.tumblr.com/*",
+    "*://*.bsky.app/*",
+    "*://*.reddit.com/*", "*://*.redd.it/*", "*://*.redditmedia.com/*"
+  ],
+  "background": { "service_worker": "background.js", "scripts": ["lib/tesseract.min.js", "background.js"] },
+  "browser_specific_settings": { "gecko": { "id": "ao3-finder@ao3-finder.local", "strict_min_version": "128.0" } },
+  "content_scripts": [{
+    "matches": [
+      "*://*.threads.net/*", "*://*.threads.com/*", "*://*.instagram.com/*", "*://*.facebook.com/*",
+      "*://*.x.com/*", "*://*.twitter.com/*",
+      "*://*.tumblr.com/*",
+      "*://*.bsky.app/*",
+      "*://*.reddit.com/*"
+    ],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" }
+}
