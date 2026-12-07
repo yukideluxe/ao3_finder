@@ -7,22 +7,14 @@
   "permissions": ["offscreen"],
   "host_permissions": [
     "https://archiveofourown.org/*",
-    "*://*.threads.net/*", "*://*.threads.com/*", "*://*.instagram.com/*", "*://*.facebook.com/*",
-    "*://*.fbcdn.net/*", "*://*.cdninstagram.com/*",
-    "*://*.x.com/*", "*://*.twitter.com/*", "*://*.twimg.com/*",
-    "*://*.tumblr.com/*",
-    "*://*.bsky.app/*",
-    "*://*.reddit.com/*", "*://*.redd.it/*", "*://*.redditmedia.com/*"
+    "https://*.threads.net/*", "https://*.threads.com/*", "https://*.instagram.com/*",
+    "https://*.fbcdn.net/*", "https://*.cdninstagram.com/*"
   ],
   "background": { "service_worker": "background.js", "scripts": ["lib/tesseract.min.js", "background.js"] },
   "browser_specific_settings": { "gecko": { "id": "ao3-finder@ao3-finder.local", "strict_min_version": "128.0" } },
   "content_scripts": [{
     "matches": [
-      "*://*.threads.net/*", "*://*.threads.com/*", "*://*.instagram.com/*", "*://*.facebook.com/*",
-      "*://*.x.com/*", "*://*.twitter.com/*",
-      "*://*.tumblr.com/*",
-      "*://*.bsky.app/*",
-      "*://*.reddit.com/*"
+      "https://*.threads.net/*", "https://*.threads.com/*", "https://*.instagram.com/*"
     ],
     "js": ["content.js"],
     "run_at": "document_idle"

@@ -1,13 +1,17 @@
 // Watches images on the page. While an image is on screen and is an AO3 screenshot,
-// a link badge sits on top of it. The badge goes away when the image leaves the screen,
-// is hidden or is deleted (for example when an enlarged Threads image is closed).
-const MIN_SCREENSHOT_SIZE = 100; // px; skips small icons and emoji
+// a "Find on AO3" badge sits on top of it. AO3 is contacted only when the badge is clicked.
+// The badge goes away when the image leaves the screen, is hidden or is deleted (for
+// example when an enlarged Threads image is closed).
+const MIN_SCREENSHOT_SIZE = 100; // px of the picture itself; skips small icons and emoji
+const MIN_SHOWN_SIZE = 80; // px on the page; skips profile pictures, which are big files shown small
+const MIN_TIME_ON_SCREEN = 400; // ms; images flying past during a fast scroll are not read
+const MAX_REMEMBERED_IMAGES = 2000; // oldest answers are forgotten beyond this
 
 // The same picture can show up in many <img> elements: feeds like Threads delete a post
 // when it scrolls away and rebuild it when it scrolls back. So the answer is remembered
 // per image address, and reading the image happens once.
 const workLookupByImageUrl = new Map(); // image address -> Promise of { title, author } or null
-const badgeByImage = new WeakMap(); // <img> -> its badge element
+const badgeByImage = new WeakMap(); // <img> -> { badge, imageUrl } for the picture the badge belongs to
 const imagesOnScreen = new WeakSet();
 const workUrlBySearchUrl = new Map(); // filled once a click has found the work on AO3
 
@@ -15,7 +19,7 @@ const visibilityObserver = new IntersectionObserver((entries) => {
   for (const { target: image, isIntersecting } of entries) {
     if (isIntersecting) {
       imagesOnScreen.add(image);
-      checkImage(image);
+      setTimeout(() => imagesOnScreen.has(image) && checkImage(image), MIN_TIME_ON_SCREEN);
     } else {
       imagesOnScreen.delete(image);
       removeBadge(image);
@@ -28,8 +32,17 @@ function watchImages(root) {
   if (root.tagName === 'IMG') visibilityObserver.observe(root);
 }
 
+function stopWatchingImages(root) {
+  const images = root.tagName === 'IMG' ? [root] : root.querySelectorAll?.('img') ?? [];
+  for (const image of images) {
+    visibilityObserver.unobserve(image);
+    imagesOnScreen.delete(image);
+    removeBadge(image);
+  }
+}
+
 function removeBadge(image) {
-  badgeByImage.get(image)?.remove();
+  badgeByImage.get(image)?.badge.remove();
   badgeByImage.delete(image);
 }
 
@@ -37,17 +50,32 @@ async function checkImage(image) {
   // Still loading: the 'load' listener at the bottom of this file checks it again once it's ready.
   if (!image.complete) return;
   if (image.naturalWidth < MIN_SCREENSHOT_SIZE || image.naturalHeight < MIN_SCREENSHOT_SIZE) return;
+  const shownBox = image.getBoundingClientRect();
+  if (shownBox.width < MIN_SHOWN_SIZE || shownBox.height < MIN_SHOWN_SIZE) return;
 
   const imageUrl = largestImageUrl(image);
   if (!/^https?:/.test(imageUrl)) return;
 
-  if (!workLookupByImageUrl.has(imageUrl)) workLookupByImageUrl.set(imageUrl, askForWork(imageUrl));
+  // The page swapped another picture into this <img>: its old badge no longer applies.
+  const currentBadge = badgeByImage.get(image);
+  if (currentBadge && currentBadge.imageUrl !== imageUrl) removeBadge(image);
+  if (currentBadge?.imageUrl === imageUrl) return;
+
+  if (!workLookupByImageUrl.has(imageUrl)) rememberLookup(imageUrl, askForWork(imageUrl));
   const work = await workLookupByImageUrl.get(imageUrl);
 
   // While waiting, the image may have left the screen or switched to another picture.
   if (!imagesOnScreen.has(image) || largestImageUrl(image) !== imageUrl) return;
   removeBadge(image);
-  if (work) badgeByImage.set(image, addBadge(image, work));
+  if (work) badgeByImage.set(image, { badge: addBadge(image, work), imageUrl });
+}
+
+function rememberLookup(imageUrl, workLookup) {
+  workLookupByImageUrl.set(imageUrl, workLookup);
+  // A Map lists its keys oldest first, so this drops the image seen longest ago.
+  if (workLookupByImageUrl.size > MAX_REMEMBERED_IMAGES) {
+    workLookupByImageUrl.delete(workLookupByImageUrl.keys().next().value);
+  }
 }
 
 // { title, author } when the image is an AO3 screenshot, otherwise null.
@@ -67,14 +95,26 @@ async function askForWork(imageUrl) {
 
 // Feeds like Threads show a small thumbnail but list bigger copies in `srcset`
 // ("a.jpg 320w, b.jpg 1080w"). The biggest copy gives the text reader sharper letters.
+//
+// Only copies on the same server as the picture the browser already loaded are used.
+// Otherwise a page could list any address as a "bigger copy" and make the extension
+// download it.
 function largestImageUrl(image) {
-  const sizedCopies = image.srcset
-    .split(',')
-    .map((candidate) => candidate.trim().split(/\s+/))
-    .filter(([url, width]) => url && width?.endsWith('w'))
-    .map(([url, width]) => ({ url: new URL(url, document.baseURI).href, width: parseInt(width) }));
-  if (sizedCopies.length === 0) return image.currentSrc || image.src;
-  return sizedCopies.reduce((biggest, copy) => (copy.width > biggest.width ? copy : biggest)).url;
+  const shownUrl = image.currentSrc || image.src;
+  let biggestCopy = { url: shownUrl, width: 0 };
+
+  // Copies are separated by a comma and a space. A bare comma can be part of an address.
+  for (const candidate of image.srcset.split(/,\s+/)) {
+    const [address, width] = candidate.trim().split(/\s+/);
+    const copyWidth = parseInt(width);
+    if (!address || !width?.endsWith('w') || !(copyWidth > biggestCopy.width)) continue;
+
+    const copyUrl = URL.parse(address, document.baseURI);
+    if (copyUrl && copyUrl.origin === URL.parse(shownUrl, document.baseURI)?.origin) {
+      biggestCopy = { url: copyUrl.href, width: copyWidth };
+    }
+  }
+  return biggestCopy.url;
 }
 
 function addBadge(image, work) {
@@ -83,37 +123,44 @@ function addBadge(image, work) {
   if (work.author) searchFields['work_search[creators]'] = work.author;
   const searchUrl = 'https://archiveofourown.org/works/search?' + new URLSearchParams(searchFields);
 
-  const badge = document.createElement('a');
+  // The badge is a button, not a link: a link to AO3 in the page would let the browser
+  // warm up a connection to AO3 on hover. Nothing reaches AO3 until the click below.
+  const badge = document.createElement('button');
+  badge.type = 'button';
   const showOnBadge = (workUrl) => {
-    badge.href = workUrl ?? searchUrl;
     badge.textContent = workUrl ? `📖 ${work.title} on AO3` : `🔎 Find on AO3: ${work.title}`;
   };
   showOnBadge(workUrlBySearchUrl.get(searchUrl));
-  badge.target = '_blank';
-  badge.rel = 'noopener';
   badge.title = work.author ? `${work.title} by ${work.author}` : work.title;
   Object.assign(badge.style, {
-    position: 'absolute', zIndex: 2147483647, padding: '6px 10px', borderRadius: '6px',
-    background: '#990000', color: '#fff', font: 'bold 13px sans-serif', textDecoration: 'none',
+    position: 'absolute', zIndex: 2147483647, padding: '6px 10px', borderRadius: '6px', border: 'none',
+    background: '#990000', color: '#fff', font: 'bold 13px sans-serif', textAlign: 'left', cursor: 'pointer',
     boxShadow: '0 2px 6px rgba(0,0,0,.4)', maxWidth: '300px',
   });
-  // AO3 is only contacted on this click. The first click asks AO3 for the work and opens
-  // it (or the search page when AO3 finds none or several). After that the badge is a
-  // plain link to the work.
+  // The first click asks AO3's search for the work and opens it, or opens the search page
+  // when AO3 finds none or several. Once the work is known, later clicks open it directly.
+  let isAskingAo3 = false;
   badge.addEventListener('click', async (event) => {
     event.stopPropagation(); // keep the post's own click handler (e.g. Threads opening the post) out of it
-    if (workUrlBySearchUrl.has(searchUrl)) return; // already a plain link to the work
     event.preventDefault();
+    // Only a real click by the person counts. The badge lives in the page, so the page's
+    // own scripts could "click" it; those clicks have isTrusted === false.
+    if (!event.isTrusted) return;
+    if (isAskingAo3) return; // a second click while AO3 is answering
+    isAskingAo3 = true;
     badge.textContent = '⏳ Asking AO3…';
     try {
-      const workUrl = await chrome.runtime.sendMessage({ type: 'open-ao3-work', searchUrl });
+      const knownWorkUrl = workUrlBySearchUrl.get(searchUrl);
+      const workUrl = await chrome.runtime.sendMessage({ type: 'open-ao3-work', searchUrl, knownWorkUrl });
       if (workUrl) workUrlBySearchUrl.set(searchUrl, workUrl);
       showOnBadge(workUrl);
     } catch (error) {
-      // The extension was reloaded while this page stayed open: fall back to a plain link.
+      // The extension was reloaded while this page stayed open: open the search page directly.
       console.warn('[AO3 Finder] could not ask AO3', error);
       showOnBadge(null);
       window.open(searchUrl, '_blank', 'noopener');
+    } finally {
+      isAskingAo3 = false;
     }
   });
 
@@ -142,7 +189,11 @@ function placeBadge(badge, image) {
 watchImages(document);
 
 new MutationObserver((mutations) => {
-  for (const mutation of mutations) mutation.addedNodes.forEach((node) => node.nodeType === 1 && watchImages(node));
+  for (const mutation of mutations) {
+    // Removed first: a node that is moved shows up as removed and added in the same batch.
+    mutation.removedNodes.forEach((node) => node.nodeType === 1 && stopWatchingImages(node));
+    mutation.addedNodes.forEach((node) => node.nodeType === 1 && watchImages(node));
+  }
 }).observe(document.documentElement, { childList: true, subtree: true });
 
 // An image can start as a tiny placeholder and swap in the real picture later.

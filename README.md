@@ -25,7 +25,9 @@ Unofficial project. Not affiliated with AO3 or the Organization for Transformati
 | Firefox 128 or newer | Yes |
 | Safari | No |
 
-**Sites:** Threads, Instagram, Facebook, X/Twitter, Tumblr, Bluesky, Reddit.
+**Sites:** Threads and Instagram.
+
+It is meant for places where people post screenshots because links are not allowed or are discouraged. Sites where a post can simply carry the link (Reddit, X/Twitter, Tumblr, Bluesky, Facebook) are left out on purpose.
 
 To add a site, add its address to both `host_permissions` and `content_scripts.matches` in `manifest.json`. If the site serves its images from a different address (a CDN), add that address to `host_permissions` too.
 
@@ -38,7 +40,7 @@ To add a site, add its address to both `host_permissions` and `content_scripts.m
 | Title, author and "Summary:", cut above the title | No stats box visible |
 | Title, author, then an "Edit Chapter" button or a "Chapter 5" heading | The author's own view, or a later chapter |
 | A listing: "Title by Author", tags, then the stats | Search results or a tag page |
-| A comment: "commenter on Title", then "2 hours ago" | The author's comment inbox. The author is not shown, so the search uses the title only |
+| A comment: "commenter on Title", then "2 hours ago" | The author's comment inbox. The picture must also show the AO3 address bar or the inbox's "Reply" and "Select" buttons. The author is not shown, so the search uses the title only |
 
 The stats box is the block with `Words:`, `Chapters:`, `Kudos:`, `Hits:`, `Bookmarks:`.
 
@@ -76,8 +78,10 @@ After changing any file, click the reload button for the extension on the same p
 
 - Text reading happens on your computer. Images are not uploaded anywhere.
 - To read an image, the extension downloads it a second time from the site that serves it.
-- AO3 is contacted only when you click a button. That request uses your AO3 login if you have one, so you see the same results as on the site.
+- AO3 is contacted only when you click a button. Until then the page holds no link to AO3, and an image hosted on AO3 itself is never downloaded. That request uses your AO3 login if you have one, so you see the same results as on the site.
 - The extension runs only on the sites listed above.
+- Only a real click counts. A web page cannot press the button with its own script.
+- An image is downloaded only from the server the page already loaded it from, and never through an address that forwards elsewhere. So a page cannot make the extension contact AO3, or any other address, by listing it as an image.
 
 ## Known limits
 
@@ -85,6 +89,9 @@ After changing any file, click the reload button for the extension on the same p
 - **A work page with no summary** shows story text right under the author. When the screenshot includes more than 4 lines after the stats box and no "Summary:", it gets no button.
 - **A listing title that wraps onto two lines** keeps only its last line.
 - **Listing screenshots** were only tested with typed text, not with a real screenshot.
+- **Other pictures can still get a button** when they look like a work page: a centered title and name above a "Summary:" line, or two lines above a "Chapter 1" heading, such as a book's title page.
+- **A comment cut down to just the comment** gets no button, because nothing in it says AO3.
+- **A work whose title is "Chapter 1: something"** is taken for a chapter heading when the stats box is cut off.
 - **Full phone screenshots cut above the title** may include the clock or address bar as part of the title.
 - **Images inside embedded frames** are skipped.
 - **English only.** The text reader ships with English data.
@@ -115,7 +122,9 @@ Details worth knowing:
 
 - Feeds show small thumbnails. The extension reads the largest copy listed in the image's `srcset`, so the letters are sharp enough.
 - Feeds delete a post when it scrolls away and rebuild it later. Answers are remembered per image address, so the rebuilt post gets its button back without reading the image again.
-- Images smaller than 100 pixels on either side are skipped.
+- Images smaller than 100 pixels on either side are skipped. So are images shown smaller than 80 pixels on the page, which skips profile pictures.
+- An image is read only after it has stayed on screen for 0.4 seconds, so a fast scroll does not queue up everything that flew past.
+- A second click while AO3 is answering is ignored.
 - Each AO3-looking image is read twice: once whole, then only the strip that holds the title and author. Read as part of the whole image, the text reader sometimes skips a big title line. Other images are read once.
 - A button exists only while its image is on screen. It is removed when the image scrolls away, is hidden or is deleted (for example when an enlarged image is closed), and comes back when the image does.
 - An image that could not be read (for example a failed download) is tried again the next time it comes on screen.

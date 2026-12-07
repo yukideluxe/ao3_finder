@@ -10,13 +10,23 @@
 //   Comment:    one line "commenter on Title", then "2 hours ago", then the comment.
 //               This is the author's inbox, so the work's author is not shown.
 const AO3_STAT_LABELS = ['Words:', 'Chapters:', 'Kudos:', 'Hits:', 'Bookmarks:', 'Published:'];
+
+// What can come right after the title and author of a work page.
+// The colon is required, so a work titled "Notes on an Example" is not taken for the label.
+const SUMMARY_OR_NOTES_LABEL = /^(Summary|Notes):[\s_.—-]*$/i;
 // "Edit Chapter" is a button AO3 shows the author, right under their name.
-const LINE_AFTER_WORK_HEADER = /^(Summary|Notes|Chapter \d+|Chapter Text|Work Text):?|Edit Chapter$/i;
+const EDIT_CHAPTER_BUTTON = /Edit Chapter$/i;
+// "Chapter 5" or "Chapter 5: Example". Only counts below a title line and an author line,
+// so a work titled "Chapter 3" is not taken for the heading.
+const CHAPTER_HEADING = /^Chapter \d+\b/i;
+
 const LISTING_HEADER = /^(.+) by (.+)$/;
+const TRAILING_LISTING_DATE = /\s+\d{1,2} [A-Z][a-z]{2} \d{4}$/; // "03 Dec 2026" sits right of the header
+const LISTING_PAGE_HEADING = /^(\d+ - \d+ of [\d,]+ )?(Works|Bookmarks|Series) (by|in) /i; // "1 - 20 of 45 Works by someone"
+
 const COMMENT_HEADER = /^\S+ on (.+)$/;
 const COMMENT_AGE = /\b\d+ (second|minute|hour|day|week|month|year)s? ago\b/;
 const MAX_LINES_FROM_COMMENT_HEADER_TO_AGE = 3; // a long title wraps before the "2 hours ago" line
-const TRAILING_LISTING_DATE = /\s+\d{1,2} [A-Z][a-z]{2} \d{4}$/; // "03 Dec 2026" sits right of the header
 
 // Cut below the author: nothing marks where the title and author end, so only trust it
 // when little text follows the stats: up to 3 title lines plus the author.
@@ -32,12 +42,44 @@ export function parseAo3Screenshot(ocrText) {
   const lines = ocrText.split('\n').map((line) => line.trim()).filter(Boolean);
   const hasStatsBox = AO3_STAT_LABELS.filter((label) => ocrText.includes(label)).length >= 2;
 
-  // Only a work page's stats box has "Published:". A listing shows the date without a label.
-  const couldBeListing = hasStatsBox && !ocrText.includes('Published:');
-  return (couldBeListing && parseListing(lines)) || parseWorkPage(lines, hasStatsBox) || parseComment(lines);
+  // A work page's stats box has "Published:", and "Summary:" follows its title and author.
+  // A listing has neither: its date and summary carry no label.
+  const isWorkPage = ocrText.includes('Published:') || findWorkHeader(lines).hasSummary;
+  if (hasStatsBox && !isWorkPage) {
+    const listedWork = parseListing(lines);
+    if (listedWork) return listedWork;
+  }
+  return parseWorkPage(lines, hasStatsBox) ?? parseComment(lines, ocrText);
 }
 
-function parseComment(lines) {
+function hasStatLabel(line) {
+  return AO3_STAT_LABELS.some((label) => line.includes(label));
+}
+
+function parseListing(lines) {
+  const lastStatsLine = lines.findLastIndex(hasStatLabel);
+  const workHeaders = lines
+    .slice(0, lastStatsLine)
+    .map((line) => ({ hasDate: TRAILING_LISTING_DATE.test(line), withoutDate: line.replace(TRAILING_LISTING_DATE, '') }))
+    .filter(({ withoutDate }) => LISTING_HEADER.test(withoutDate) && !LISTING_PAGE_HEADING.test(withoutDate));
+
+  // The date sits on the same line as "Title by Author", so a dated line is the surest
+  // header. A tag or summary line can also contain " by ".
+  const workHeader = workHeaders.find(({ hasDate }) => hasDate) ?? workHeaders[0];
+  if (!workHeader) return null;
+
+  // ponytail: a title that wraps onto two lines keeps only its last line.
+  const [, title, author] = workHeader.withoutDate.match(LISTING_HEADER);
+  return { title, author };
+}
+
+function parseComment(lines, ocrText) {
+  // "someone on something, 2 hours ago" is common on other sites too. Only trust it with a
+  // sign of AO3: the address bar, or the inbox's "Reply" and "Select" buttons.
+  const showsAo3Address = /archiveofourown/i.test(ocrText);
+  const showsInboxButtons = lines.some((line) => line.includes('Reply') && line.includes('Select'));
+  if (!showsAo3Address && !showsInboxButtons) return null;
+
   for (let headerLine = 0; headerLine < lines.length; headerLine++) {
     const header = lines[headerLine].match(COMMENT_HEADER);
     if (!header) continue;
@@ -52,20 +94,6 @@ function parseComment(lines) {
   return null;
 }
 
-function hasStatLabel(line) {
-  return AO3_STAT_LABELS.some((label) => line.includes(label));
-}
-
-function parseListing(lines) {
-  const lastStatsLine = lines.findLastIndex(hasStatLabel);
-  const headerLine = lines.findIndex((line, index) => index < lastStatsLine && LISTING_HEADER.test(line));
-  if (headerLine === -1) return null;
-
-  // ponytail: a title that wraps onto two lines keeps only its last line.
-  const [, title, author] = lines[headerLine].replace(TRAILING_LISTING_DATE, '').match(LISTING_HEADER);
-  return { title, author };
-}
-
 // Where the title and author sit in a work page: the lines from `headerStart` up to,
 // but not including, `headerEnd`. `hasSummary` is false when nothing marks the end.
 export function findWorkHeader(lines) {
@@ -75,9 +103,32 @@ export function findWorkHeader(lines) {
   if (lastNumberWrapped) lastStatsLine++;
 
   const headerStart = lastStatsLine + 1;
-  const lineAfterHeader = lines.findIndex((line, index) => index >= headerStart && LINE_AFTER_WORK_HEADER.test(line));
+  const lineAfterHeader = lines.findIndex((line, index) => {
+    if (index < headerStart) return false;
+    if (SUMMARY_OR_NOTES_LABEL.test(line) || EDIT_CHAPTER_BUTTON.test(line)) return true;
+    return index >= headerStart + 2 && CHAPTER_HEADING.test(line);
+  });
   const hasSummary = lineAfterHeader !== -1;
   return { headerStart, headerEnd: hasSummary ? lineAfterHeader : lines.length, hasSummary };
+}
+
+// AO3 centers the title and author, and starts "Summary:" at the left edge of the text
+// column. So on a real work page a title or author line begins clearly to the right of
+// "Summary:". A very long author name can fill the column, which is why one such line is
+// enough. A shopping list or a page of notes with a "Summary:" line has every line at
+// the left edge.
+//
+// `positionedLines` are OCR lines as { text, left, top, bottom } in pixels.
+// Returns true when there is nothing to judge (no header lines, or the header ends with
+// something other than "Summary:" / "Notes:", such as a centered chapter heading).
+export function headerLooksCentered(positionedLines, headerStart, headerEnd) {
+  const labelLine = positionedLines[headerEnd];
+  const headerLines = positionedLines.slice(headerStart, headerEnd);
+  if (!labelLine || !SUMMARY_OR_NOTES_LABEL.test(labelLine.text)) return true;
+  if (headerLines.length === 0) return true;
+
+  const labelHeight = labelLine.bottom - labelLine.top;
+  return headerLines.some((headerLine) => headerLine.left - labelLine.left > labelHeight);
 }
 
 function parseWorkPage(lines, hasStatsBox) {

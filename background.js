@@ -1,7 +1,10 @@
 // Two jobs:
 //   1. Get each image read. Where that happens depends on the browser, see readImage below.
 //   2. When the button on a screenshot is clicked, ask AO3 for the work and open it in a new tab.
+// AO3 is contacted in one place only: the 'open-ao3-work' handler below, which runs when
+// the badge on a screenshot is clicked.
 const AO3_SEARCH_PAGE = 'https://archiveofourown.org/works/search?';
+const AO3_WORK_PAGE = 'https://archiveofourown.org/works/';
 const AO3_SEARCH_TIME_LIMIT = 8000; // ms; AO3 can be slow, and the button shouldn't hang
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -23,7 +26,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 async function readImage(imageUrl) {
   if (chrome.offscreen) {
     await ensureOffscreenDocument();
-    const reply = await chrome.runtime.sendMessage({ type: 'ocr-and-search', imageUrl });
+    let reply;
+    try {
+      reply = await chrome.runtime.sendMessage({ type: 'ocr-and-search', imageUrl });
+    } catch (error) {
+      // Nobody answered: Chrome closed the offscreen page. Make the next image open a new one.
+      offscreenDocumentReady = undefined;
+      throw error;
+    }
     if (reply.error) throw new Error(reply.error);
     return reply.work;
   }
@@ -55,7 +65,11 @@ async function createOffscreenDocument() {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type !== 'open-ao3-work') return;
   if (!message.searchUrl.startsWith(AO3_SEARCH_PAGE)) return;
-  findWorkUrl(message.searchUrl).then((workUrl) => {
+  if (message.knownWorkUrl && !message.knownWorkUrl.startsWith(AO3_WORK_PAGE)) return;
+
+  // An earlier click on this page already found the work: open it without searching again.
+  const findingWorkUrl = message.knownWorkUrl ? Promise.resolve(message.knownWorkUrl) : findWorkUrl(message.searchUrl);
+  findingWorkUrl.then((workUrl) => {
     // Opened from here, not from the page: a page may not open a tab this long after the click.
     chrome.tabs.create({ url: workUrl ?? message.searchUrl, index: sender.tab.index + 1 });
     sendResponse(workUrl);

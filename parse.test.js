@@ -1,7 +1,7 @@
 // Every work, author and character below is made up. The line breaks and stats layout
 // copy what the OCR produces for real AO3 screenshots.
 import assert from 'node:assert/strict';
-import { parseAo3Screenshot } from './parse.js';
+import { parseAo3Screenshot, headerLooksCentered } from './parse.js';
 
 const workPage = `Stats:
 Published: 2025-03-14 Words: 12,480 Chapters:
@@ -112,7 +112,7 @@ assert.deepEqual(
 );
 
 assert.deepEqual(
-  parseAo3Screenshot('examplecommenter on An example work title that\nwraps here.\n3 days ago\nLoved it'),
+  parseAo3Screenshot('archiveofourown.org\nexamplecommenter on An example work title that\nwraps here.\n3 days ago\nLoved it'),
   { title: 'An example work title that wraps here.', author: null },
   'comment whose title wraps onto a second line',
 );
@@ -122,6 +122,90 @@ assert.equal(
   null,
   '"someone on something" without an age right below it gets no button',
 );
+
+assert.equal(
+  parseAo3Screenshot('u/example_user on r/ExampleForum\n2 hours ago\nAn example question?'),
+  null,
+  'a "someone on something, 2 hours ago" header from another site gets no button',
+);
+
+assert.equal(
+  parseAo3Screenshot('Update on the example topic\nmore details soon\n15 minutes ago'),
+  null,
+  'a news line with an age gets no button',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('Example Work One by 21 Jun 2025\nWords: 12,000 Chapters: 1/1 Kudos: 50 Hits: 400'),
+  null,
+  'listing whose author is missing before the date does not crash',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('1 - 20 of 45 Works by ExampleAuthor\nExample Work One by ExampleAuthor 21 Jun 2025\nLanguage: English Words: 12,000 Chapters: 1/1 Kudos: 50 Hits: 400'),
+  { title: 'Example Work One', author: 'ExampleAuthor' },
+  'listing: the "Works by someone" page heading is not taken for the work',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('Works by ExampleAuthor\nExample Work One by ExampleAuthor\nLanguage: English Words: 12,000 Chapters: 1/1 Kudos: 50 Hits: 400'),
+  { title: 'Example Work One', author: 'ExampleAuthor' },
+  'listing without a date on the header line still skips the page heading',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('Additional Tags: Inspired by Music\nWords: 12,480 Chapters: 1/1\nKudos: 94 Bookmarks: 18 Hits: 1,203\nan example title that\nwraps here\nexample_author\nSummary:\nThis is an example summary line.'),
+  { title: 'an example title that wraps here', author: 'example_author' },
+  'work page cut above "Published:" with "by" in a tag is not read as a listing',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('Stats:\nPublished: 2025-03-14 Words: 5,000 Chapters: 1/1 Kudos: 42 Hits: 300\nNotes on an Example\nexample_author\nSummary:\nA story.'),
+  { title: 'Notes on an Example', author: 'example_author' },
+  'a title that starts with "Notes" is not taken for the "Notes:" label',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('Stats:\nPublished: 2025-01-02 Words: 100\nKudos: 1 Hits: 2\nChapter 3\nsomeauthor\nSummary:\nText'),
+  { title: 'Chapter 3', author: 'someauthor' },
+  'a work titled "Chapter 3" is not taken for a chapter heading',
+);
+
+assert.deepEqual(
+  parseAo3Screenshot('Stats:\nPublished: 2025-01-02 Words: 100\nKudos: 1 Hits: 2\nExample Work Three\nNotes\nSummary:\nText'),
+  { title: 'Example Work Three', author: 'Notes' },
+  'an author named "Notes" is not taken for the "Notes:" label',
+);
+
+// Positions are pixels, as the OCR reports them: { text, left, top, bottom }.
+const centeredWorkHeader = [
+  { text: 'another example title', left: 220, top: 80, bottom: 150 },
+  { text: 'sampleauthor', left: 465, top: 280, bottom: 330 },
+  { text: 'Summary:', left: 195, top: 360, bottom: 410 },
+];
+assert.equal(headerLooksCentered(centeredWorkHeader, 0, 2), true, 'AO3 header: the author starts well right of "Summary:"');
+
+const headerWithVeryLongAuthor = [
+  { text: 'An Example', left: 370, top: 80, bottom: 150 },
+  { text: 'Title That', left: 330, top: 160, bottom: 230 },
+  { text: 'example_author_with_a_long_name', left: 250, top: 280, bottom: 330 },
+  { text: 'Summary:', left: 220, top: 360, bottom: 405 },
+];
+assert.equal(headerLooksCentered(headerWithVeryLongAuthor, 0, 3), true, 'a long author name fills the column, the centered title lines still count');
+
+const leftAlignedNotes = [
+  { text: 'Example note', left: 40, top: 20, bottom: 60 },
+  { text: 'Example Name', left: 42, top: 70, bottom: 110 },
+  { text: 'Summary:', left: 40, top: 120, bottom: 160 },
+];
+assert.equal(headerLooksCentered(leftAlignedNotes, 0, 2), false, 'a left-aligned note with a "Summary:" line is not an AO3 header');
+
+const headerEndingInChapterHeading = [
+  { text: 'Example Work Title Two', left: 280, top: 80, bottom: 150 },
+  { text: 'ExampleAuthor42', left: 300, top: 180, bottom: 230 },
+  { text: 'Chapter 3: Example', left: 290, top: 300, bottom: 350 },
+];
+assert.equal(headerLooksCentered(headerEndingInChapterHeading, 0, 2), true, 'a centered chapter heading says nothing about alignment, so it is not judged');
 
 assert.equal(parseAo3Screenshot('a cat photo taken by me'), null, 'non-AO3 image is ignored');
 console.log('ok');
