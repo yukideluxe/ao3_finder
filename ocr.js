@@ -46,6 +46,9 @@ export async function findAo3Work(imageUrl) {
   const imageResponse = await fetch(imageUrl, { redirect: 'error' });
   if (!imageResponse.ok) throw new Error(`image download answered ${imageResponse.status}`);
   const imageBlob = await imageResponse.blob();
+  // A GIF is an animation or a sticker, not a screenshot. Tesseract would read its first
+  // frame and warn about the rest.
+  if (imageBlob.type === 'image/gif') return null;
 
   // First read: the whole image.
   const wholeImage = (await worker.recognize(imageBlob)).data;
