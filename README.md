@@ -14,7 +14,7 @@ Unofficial project. Not affiliated with AO3 or the Organization for Transformati
 4. You click the button. Only now does the extension ask AO3's search for that title and author.
    - **One work found:** the work opens in a new tab. The button turns into `📖 <title> on AO3`, a direct link.
    - **Several found, or AO3 does not answer within 8 seconds:** the AO3 search page opens in a new tab.
-   - **None found:** the text was probably misread, so the extension tries a few other searches, one at a time, and stops at the first that finds something:
+   - **None found:** the text was probably misread, so the extension tries other searches, one at a time, and stops at the first that finds something. One click never sends AO3 more than 4 searches in total, so the last guesses in this list are left out when the earlier ones apply:
      1. the author with look-alike letters read as digits (`namell` becomes `name11`),
      2. the title with a word that was split across two lines glued back together,
      3. the title alone, in case the author was misread,
@@ -22,6 +22,7 @@ Unofficial project. Not affiliated with AO3 or the Organization for Transformati
      5. the author alone, which lists their works.
 
      If none finds anything, the first search page opens.
+   - **Clicking the same button again** opens the same page without asking AO3 again.
 
 ## Where it runs
 

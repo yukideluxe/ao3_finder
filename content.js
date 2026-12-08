@@ -13,7 +13,7 @@ const MAX_REMEMBERED_IMAGES = 2000; // oldest answers are forgotten beyond this
 const workLookupByImageUrl = new Map(); // image address -> Promise of { title, author } or null
 const badgeByImage = new WeakMap(); // <img> -> { badge, imageUrl } for the picture the badge belongs to
 const imagesOnScreen = new WeakSet();
-const workUrlBySearchUrl = new Map(); // filled once a click has found the work on AO3
+const ao3PageBySearchUrl = new Map(); // { workUrl } or { searchUrl }: what AO3 answered to a click, so a later click does not ask again
 
 const visibilityObserver = new IntersectionObserver((entries) => {
   for (const { target: image, isIntersecting } of entries) {
@@ -138,7 +138,7 @@ function addBadge(image, work) {
   const showOnBadge = (workUrl) => {
     badge.textContent = workUrl ? `📖 ${work.title} on AO3` : `🔎 Find on AO3: ${work.title}`;
   };
-  showOnBadge(workUrlBySearchUrl.get(searchUrl));
+  showOnBadge(ao3PageBySearchUrl.get(searchUrl)?.workUrl);
   badge.title = work.author ? `${work.title} by ${work.author}` : work.title;
   Object.assign(badge.style, {
     position: 'absolute', zIndex: 2147483647, padding: '6px 10px', borderRadius: '6px', border: 'none',
@@ -146,7 +146,7 @@ function addBadge(image, work) {
     boxShadow: '0 2px 6px rgba(0,0,0,.4)', maxWidth: '300px',
   });
   // The first click asks AO3's search for the work and opens it, or opens the search page
-  // when AO3 finds none or several. Once the work is known, later clicks open it directly.
+  // when AO3 finds none or several. Later clicks open that same page without asking AO3 again.
   let isAskingAo3 = false;
   badge.addEventListener('click', async (event) => {
     event.stopPropagation(); // keep the post's own click handler (e.g. Threads opening the post) out of it
@@ -158,10 +158,10 @@ function addBadge(image, work) {
     isAskingAo3 = true;
     badge.textContent = '⏳ Asking AO3…';
     try {
-      const knownWorkUrl = workUrlBySearchUrl.get(searchUrl);
-      const workUrl = await chrome.runtime.sendMessage({ type: 'open-ao3-work', searchUrls, knownWorkUrl });
-      if (workUrl) workUrlBySearchUrl.set(searchUrl, workUrl);
-      showOnBadge(workUrl);
+      const knownPage = ao3PageBySearchUrl.get(searchUrl);
+      const ao3Page = await chrome.runtime.sendMessage({ type: 'open-ao3-work', searchUrls, knownPage });
+      if (!ao3Page.ao3DidNotAnswer) ao3PageBySearchUrl.set(searchUrl, ao3Page);
+      showOnBadge(ao3Page.workUrl);
     } catch (error) {
       // The extension was reloaded while this page stayed open: open the search page directly.
       console.warn('[AO3 Finder] could not ask AO3', error);

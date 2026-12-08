@@ -65,25 +65,28 @@ async function createOffscreenDocument() {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type !== 'open-ao3-work') return;
   if (!message.searchUrls.every((searchUrl) => searchUrl.startsWith(AO3_SEARCH_PAGE))) return;
-  if (message.knownWorkUrl && !message.knownWorkUrl.startsWith(AO3_WORK_PAGE)) return;
+  const knownPage = message.knownPage;
+  if (knownPage?.workUrl && !knownPage.workUrl.startsWith(AO3_WORK_PAGE)) return;
+  if (knownPage?.searchUrl && !knownPage.searchUrl.startsWith(AO3_SEARCH_PAGE)) return;
 
-  // An earlier click on this page already found the work: open it without searching again.
-  const findingPage = message.knownWorkUrl ? Promise.resolve({ workUrl: message.knownWorkUrl }) : findPageToOpen(message.searchUrls);
-  findingPage.then(({ workUrl, searchUrl }) => {
+  // An earlier click on this page already asked AO3: open the same page without searching again.
+  const findingPage = knownPage ? Promise.resolve(knownPage) : findPageToOpen(message.searchUrls);
+  findingPage.then((ao3Page) => {
     // Opened from here, not from the page: a page may not open a tab this long after the click.
-    chrome.tabs.create({ url: workUrl ?? searchUrl, index: sender.tab.index + 1 });
-    sendResponse(workUrl);
+    chrome.tabs.create({ url: ao3Page.workUrl ?? ao3Page.searchUrl, index: sender.tab.index + 1 });
+    sendResponse(ao3Page);
   });
   return true;
 });
 
 // Asks AO3 each search in turn until one finds something. Returns { workUrl } when a search
 // finds exactly one work, { searchUrl } for the first search that finds several, and the
-// first search when none finds anything or AO3 does not answer.
+// first search when none finds anything or AO3 does not answer (then with
+// `ao3DidNotAnswer`, so the page knows a later click should ask again).
 async function findPageToOpen(searchUrls) {
   for (const searchUrl of searchUrls) {
     const workIds = await findWorkIds(searchUrl);
-    if (!workIds) break; // AO3 did not answer: stop asking
+    if (!workIds) return { searchUrl: searchUrls[0], ao3DidNotAnswer: true }; // stop asking
     if (workIds.length === 1) return { workUrl: `${AO3_WORK_PAGE}${workIds[0]}` };
     if (workIds.length > 1) return { searchUrl };
   }

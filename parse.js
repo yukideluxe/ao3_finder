@@ -40,6 +40,9 @@ const MAX_LENGTH_OF_A_BIG_TITLE_LINE = 16;
 // phone's buttons under the page, such as "[1 @) <".
 const HAS_A_WORD = /[\p{L}\p{N}]{2}/u;
 
+// One click never sends AO3 more searches than this, however many guesses there are.
+const MAX_SEARCHES_PER_CLICK = 4;
+
 // Cut above the title: no stats box says "this is AO3", so the only clue is a "Summary:"
 // line with a short title and author above it. Big titles wrap, hence up to 6 title lines.
 const MAX_HEADER_LINES_WITHOUT_STATS = 7;
@@ -51,7 +54,8 @@ export function parseAo3Screenshot(ocrText) {
 
 // Every { title, author } worth asking AO3 for, best guess first. The first one is the
 // text as read. The others undo the usual ways a screenshot is misread, and are meant to
-// be searched one by one only after AO3 finds nothing for the guesses before. Either
+// be searched one by one only after AO3 finds nothing for the guesses before. At most
+// MAX_SEARCHES_PER_CLICK guesses, so the least likely ones can be left out. Either
 // `title` or `author` can be null, never both. Empty when this is not an AO3 screenshot.
 export function worksToSearchFor(ocrText) {
   const work = readWork(ocrText);
@@ -67,7 +71,7 @@ export function worksToSearchFor(ocrText) {
   if (titleWithSplitWordsJoined) guesses.push({ title: titleWithSplitWordsJoined, author: null });
   guesses.push({ title: `${title} ${author}`, author: null }); // the author is cut off: the last line was title
   guesses.push({ title: null, author }); // the title was misread: AO3 lists the author's works
-  return guesses;
+  return guesses.slice(0, MAX_SEARCHES_PER_CLICK);
 }
 
 function readWork(ocrText) {

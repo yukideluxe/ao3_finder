@@ -226,10 +226,18 @@ assert.deepEqual(
     { title: 'Examplary work to be read', author: 'example_author' },
     { title: 'Exampl ary work to be read', author: null },
     { title: 'Examplary work to be read', author: null },
-    { title: 'Exampl ary work to be read example_author', author: null },
+  ],
+  'guesses in order: as read, split word glued, each title alone; never more than four',
+);
+assert.deepEqual(
+  worksToSearchFor('Kudos: 12 Hits: 456\nExample Work\nexample_author\nSummary:\nx'),
+  [
+    { title: 'Example Work', author: 'example_author' },
+    { title: 'Example Work', author: null },
+    { title: 'Example Work example_author', author: null },
     { title: null, author: 'example_author' },
   ],
-  'guesses in order: as read, split word glued, each title alone, author line taken as title, author alone',
+  'plain work: as read, title alone, author line taken as title, author alone',
 );
 assert.deepEqual(
   worksToSearchFor('Kudos: 12 Hits: 456\nExample Work\nExampleAuthorll\nSummary:\nx')[1],
