@@ -4,6 +4,8 @@ A browser extension that spots screenshots of [Archive of Our Own](https://archi
 
 People share AO3 screenshots without a link. AO3 Finder reads the title and author out of the picture, so one click takes you to the work.
 
+![A post with an AO3 screenshot. A red button on the picture says "Find on AO3: An Example Story".](screenshot.png)
+
 Unofficial project. Not affiliated with AO3 or the Organization for Transformative Works.
 
 ## What it does
