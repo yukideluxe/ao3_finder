@@ -14,4 +14,8 @@ const ocrFiles = [
 
 mkdirSync('lib', { recursive: true });
 for (const ocrFile of ocrFiles) copyFileSync(ocrFile, `lib/${basename(ocrFile)}`);
+
+// Tesseract is Apache-2.0: its licence text has to travel with every copy we hand out.
+copyFileSync('node_modules/tesseract.js/LICENSE.md', 'lib/LICENSE-tesseract.js.md');
+copyFileSync('node_modules/tesseract.js-core/LICENSE', 'lib/LICENSE-tesseract.js-core.txt');
 console.log(`Copied ${ocrFiles.length} Tesseract files into lib/`);

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "postinstall": "node copy-ocr-files.js",
-    "test": "node parse.test.js"
+    "test": "node parse.test.js",
+    "pack:chrome": "node pack-chrome.js"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "1.0.0",

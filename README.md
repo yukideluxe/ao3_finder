@@ -141,6 +141,14 @@ To handle a new kind of screenshot, add its text to `parse.test.js` first, then 
 
 To update Tesseract, change the version in `package.json` and run `npm install` again.
 
+Build the zip for the Chrome Web Store:
+
+```bash
+npm run pack:chrome
+```
+
+This writes `dist/ao3-finder-chrome-<version>.zip` with only the files the extension loads, Tesseract's licence texts, and a manifest without the Firefox-only keys. The privacy policy the store asks for is [PRIVACY.md](PRIVACY.md).
+
 ## Credits
 
 - Text reading by [Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 and tesseract.js-core 5.1.1, with English data from `@tesseract.js-data/eng`. All Apache-2.0 licensed and downloaded by `npm install`.
