@@ -13,7 +13,15 @@ Unofficial project. Not affiliated with AO3 or the Organization for Transformati
 3. If the image is an AO3 screenshot, a red button appears on its top-left corner: `🔎 Find on AO3: <title>`.
 4. You click the button. Only now does the extension ask AO3's search for that title and author.
    - **One work found:** the work opens in a new tab. The button turns into `📖 <title> on AO3`, a direct link.
-   - **None or several found, or AO3 does not answer within 8 seconds:** the AO3 search page opens in a new tab.
+   - **Several found, or AO3 does not answer within 8 seconds:** the AO3 search page opens in a new tab.
+   - **None found:** the text was probably misread, so the extension tries a few other searches, one at a time, and stops at the first that finds something:
+     1. the author with look-alike letters read as digits (`namell` becomes `name11`),
+     2. the title with a word that was split across two lines glued back together,
+     3. the title alone, in case the author was misread,
+     4. the title and the author line together as the title, in case the author is cut off the screenshot,
+     5. the author alone, which lists their works.
+
+     If none finds anything, the first search page opens.
 
 ## Where it runs
 
@@ -85,7 +93,8 @@ After changing any file, click the reload button for the extension on the same p
 
 ## Known limits
 
-- **Large decorative title fonts can be misread.** In one test screenshot a word in the title came out as three broken pieces. The button still appears, but the AO3 search for the wrong title finds nothing.
+- **Large decorative title fonts can be misread.** In one test screenshot a word in the title came out as three broken pieces. The button still appears, and when the author was read correctly the click ends on the list of their works.
+- **A digit `1` in the middle of an author name can be read as a letter `l`.** Only look-alike letters at the end of a name or next to a digit are retried as digits. The title-only search covers the rest.
 - **A work page with no summary** shows story text right under the author. When the screenshot includes more than 4 lines after the stats box and no "Summary:", it gets no button.
 - **A listing title that wraps onto two lines** keeps only its last line.
 - **Listing screenshots** were only tested with typed text, not with a real screenshot.

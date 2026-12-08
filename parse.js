@@ -33,12 +33,44 @@ const MAX_LINES_FROM_COMMENT_HEADER_TO_AGE = 3; // a long title wraps before the
 // ponytail: a work page with no summary shows story text right under the author and is
 // skipped. Reading font sizes from Tesseract (the title is the biggest text) would fix that.
 const MAX_HEADER_LINES_WITHOUT_SUMMARY = 4;
+// The exception: on a phone a big title wraps every word or two, even in the middle of a
+// word, so it takes more lines. Those lines are short; lines of story text are not.
+const MAX_LENGTH_OF_A_BIG_TITLE_LINE = 16;
+// A line with no two letters or digits in a row is not text: it is what OCR makes of the
+// phone's buttons under the page, such as "[1 @) <".
+const HAS_A_WORD = /[\p{L}\p{N}]{2}/u;
 
 // Cut above the title: no stats box says "this is AO3", so the only clue is a "Summary:"
 // line with a short title and author above it. Big titles wrap, hence up to 6 title lines.
 const MAX_HEADER_LINES_WITHOUT_STATS = 7;
 
+// The title and author as read, or null when the image is not an AO3 screenshot.
 export function parseAo3Screenshot(ocrText) {
+  return worksToSearchFor(ocrText)[0] ?? null;
+}
+
+// Every { title, author } worth asking AO3 for, best guess first. The first one is the
+// text as read. The others undo the usual ways a screenshot is misread, and are meant to
+// be searched one by one only after AO3 finds nothing for the guesses before. Either
+// `title` or `author` can be null, never both. Empty when this is not an AO3 screenshot.
+export function worksToSearchFor(ocrText) {
+  const work = readWork(ocrText);
+  if (!work) return [];
+  const { title, author, titleWithSplitWordsJoined } = work;
+  if (!author) return [{ title, author }];
+
+  const guesses = [{ title, author }];
+  const authorWithOnes = authorWithDigitOnes(author);
+  if (authorWithOnes) guesses.push({ title, author: authorWithOnes });
+  if (titleWithSplitWordsJoined) guesses.push({ title: titleWithSplitWordsJoined, author });
+  guesses.push({ title, author: null }); // the author was misread some other way
+  if (titleWithSplitWordsJoined) guesses.push({ title: titleWithSplitWordsJoined, author: null });
+  guesses.push({ title: `${title} ${author}`, author: null }); // the author is cut off: the last line was title
+  guesses.push({ title: null, author }); // the title was misread: AO3 lists the author's works
+  return guesses;
+}
+
+function readWork(ocrText) {
   const lines = ocrText.split('\n').map((line) => line.trim()).filter(Boolean);
   const hasStatsBox = AO3_STAT_LABELS.filter((label) => ocrText.includes(label)).length >= 2;
 
@@ -131,17 +163,48 @@ export function headerLooksCentered(positionedLines, headerStart, headerEnd) {
   return headerLines.some((headerLine) => headerLine.left - labelLine.left > labelHeight);
 }
 
+// In the serif fonts AO3 screenshots often use, the digit 1 looks like a lowercase L or a
+// capital i, and Tesseract reads "name11" as "namell". Returns the author name with those
+// letters turned into 1 where a digit is likely (at the end of the name, or next to a
+// digit), or null when that changes nothing. Only a second guess: "hazel" becomes "haze1",
+// so it is searched for only after AO3 finds nothing under the name as read.
+// ponytail: only l/I -> 1. O -> 0 and S -> 5 would follow the same pattern if they show up.
+export function authorWithDigitOnes(author) {
+  const withOnes = author.replace(/[lI|]+(?=\d|$)|(?<=\d)[lI|]+/g, (letters) => '1'.repeat(letters.length));
+  return withOnes === author ? null : withOnes;
+}
+
 function parseWorkPage(lines, hasStatsBox) {
-  const { headerStart, headerEnd, hasSummary } = findWorkHeader(lines);
+  const { headerStart, headerEnd: lineAfterHeader, hasSummary } = findWorkHeader(lines);
+  if (!hasStatsBox && !hasSummary) return null; // nothing says this is AO3
+
+  // With no "Summary:" the header runs to the end of the picture, phone buttons included.
+  let headerEnd = lineAfterHeader;
+  while (!hasSummary && headerEnd > headerStart && !HAS_A_WORD.test(lines[headerEnd - 1])) headerEnd--;
 
   const headerLineCount = headerEnd - headerStart;
-  if (!hasStatsBox && !hasSummary) return null; // nothing says this is AO3
-  if (!hasSummary && headerLineCount > MAX_HEADER_LINES_WITHOUT_SUMMARY) return null;
+  const titleLines = lines.slice(headerStart, headerEnd - 1);
+  const isBigWrappedTitle = titleLines.every((titleLine) => titleLine.length <= MAX_LENGTH_OF_A_BIG_TITLE_LINE);
+  const mostLinesWithoutSummary = isBigWrappedTitle ? MAX_HEADER_LINES_WITHOUT_STATS : MAX_HEADER_LINES_WITHOUT_SUMMARY;
+  if (!hasSummary && headerLineCount > mostLinesWithoutSummary) return null;
   if (!hasStatsBox && headerLineCount > MAX_HEADER_LINES_WITHOUT_STATS) return null;
   if (headerLineCount < 2) return null; // need at least one title line and the author
 
-  const title = lines.slice(headerStart, headerEnd - 1).join(' ');
+  const title = titleLines.join(' ');
   // AO3 names have no space next to an underscore; OCR sometimes reads "sample_ author".
   const author = lines[headerEnd - 1].replace(/\s*_\s*/g, '_');
-  return { title, author };
+  return { title, author, titleWithSplitWordsJoined: joinSplitWords(titleLines) };
+}
+
+// A big title can wrap in the middle of a long word: "Exampl" / "ary work". A line break
+// tells nothing about that, so this is a guess: a line holding a single word is glued to
+// the line below. Returns null when no line holds a single word.
+function joinSplitWords(titleLines) {
+  let joinedTitle = '';
+  titleLines.forEach((titleLine, position) => {
+    const isLastLine = position === titleLines.length - 1;
+    joinedTitle += titleLine + (titleLine.includes(' ') || isLastLine ? ' ' : '');
+  });
+  joinedTitle = joinedTitle.trim();
+  return joinedTitle === titleLines.join(' ') ? null : joinedTitle;
 }

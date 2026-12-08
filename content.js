@@ -119,9 +119,17 @@ function largestImageUrl(image) {
 
 function addBadge(image, work) {
   // Some screenshots (a comment in the inbox) show the title but not the author.
-  const searchFields = { 'work_search[title]': work.title };
-  if (work.author) searchFields['work_search[creators]'] = work.author;
-  const searchUrl = 'https://archiveofourown.org/works/search?' + new URLSearchParams(searchFields);
+  // After a click, AO3 is asked these searches in order until one finds something: the
+  // title and author as read, then the other guesses (see worksToSearchFor in parse.js).
+  // A guess can lack the title or the author, as can the work itself: a comment in the
+  // inbox shows the title but not the author.
+  const searchUrls = [work, ...work.otherGuesses].map(({ title, author }) => {
+    const searchFields = {};
+    if (title) searchFields['work_search[title]'] = title;
+    if (author) searchFields['work_search[creators]'] = author;
+    return 'https://archiveofourown.org/works/search?' + new URLSearchParams(searchFields);
+  });
+  const searchUrl = searchUrls[0];
 
   // The badge is a button, not a link: a link to AO3 in the page would let the browser
   // warm up a connection to AO3 on hover. Nothing reaches AO3 until the click below.
@@ -151,7 +159,7 @@ function addBadge(image, work) {
     badge.textContent = '⏳ Asking AO3…';
     try {
       const knownWorkUrl = workUrlBySearchUrl.get(searchUrl);
-      const workUrl = await chrome.runtime.sendMessage({ type: 'open-ao3-work', searchUrl, knownWorkUrl });
+      const workUrl = await chrome.runtime.sendMessage({ type: 'open-ao3-work', searchUrls, knownWorkUrl });
       if (workUrl) workUrlBySearchUrl.set(searchUrl, workUrl);
       showOnBadge(workUrl);
     } catch (error) {

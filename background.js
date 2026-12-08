@@ -64,30 +64,41 @@ async function createOffscreenDocument() {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type !== 'open-ao3-work') return;
-  if (!message.searchUrl.startsWith(AO3_SEARCH_PAGE)) return;
+  if (!message.searchUrls.every((searchUrl) => searchUrl.startsWith(AO3_SEARCH_PAGE))) return;
   if (message.knownWorkUrl && !message.knownWorkUrl.startsWith(AO3_WORK_PAGE)) return;
 
   // An earlier click on this page already found the work: open it without searching again.
-  const findingWorkUrl = message.knownWorkUrl ? Promise.resolve(message.knownWorkUrl) : findWorkUrl(message.searchUrl);
-  findingWorkUrl.then((workUrl) => {
+  const findingPage = message.knownWorkUrl ? Promise.resolve({ workUrl: message.knownWorkUrl }) : findPageToOpen(message.searchUrls);
+  findingPage.then(({ workUrl, searchUrl }) => {
     // Opened from here, not from the page: a page may not open a tab this long after the click.
-    chrome.tabs.create({ url: workUrl ?? message.searchUrl, index: sender.tab.index + 1 });
+    chrome.tabs.create({ url: workUrl ?? searchUrl, index: sender.tab.index + 1 });
     sendResponse(workUrl);
   });
   return true;
 });
 
-// The address of the work when AO3's search finds exactly one, otherwise null.
-async function findWorkUrl(searchUrl) {
+// Asks AO3 each search in turn until one finds something. Returns { workUrl } when a search
+// finds exactly one work, { searchUrl } for the first search that finds several, and the
+// first search when none finds anything or AO3 does not answer.
+async function findPageToOpen(searchUrls) {
+  for (const searchUrl of searchUrls) {
+    const workIds = await findWorkIds(searchUrl);
+    if (!workIds) break; // AO3 did not answer: stop asking
+    if (workIds.length === 1) return { workUrl: `${AO3_WORK_PAGE}${workIds[0]}` };
+    if (workIds.length > 1) return { searchUrl };
+  }
+  return { searchUrl: searchUrls[0] };
+}
+
+// The ids of the works AO3's search finds, or null when AO3 does not answer.
+async function findWorkIds(searchUrl) {
   try {
     const searchResponse = await fetch(searchUrl, { credentials: 'include', signal: AbortSignal.timeout(AO3_SEARCH_TIME_LIMIT) });
     if (!searchResponse.ok) throw new Error(`AO3 answered ${searchResponse.status}`);
     const searchPage = await searchResponse.text();
-    const workIds = [...searchPage.matchAll(/<li id="work_(\d+)"/g)].map((match) => match[1]);
-    if (workIds.length === 1) return `https://archiveofourown.org/works/${workIds[0]}`;
-    console.warn(`[AO3 Finder] AO3 search found ${workIds.length} works, opening the search page instead`, searchUrl);
+    return [...searchPage.matchAll(/<li id="work_(\d+)"/g)].map((match) => match[1]);
   } catch (error) {
     console.warn('[AO3 Finder] AO3 search failed, opening the search page instead', searchUrl, error);
+    return null;
   }
-  return null;
 }

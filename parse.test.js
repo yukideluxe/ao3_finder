@@ -1,7 +1,7 @@
 // Every work, author and character below is made up. The line breaks and stats layout
 // copy what the OCR produces for real AO3 screenshots.
 import assert from 'node:assert/strict';
-import { parseAo3Screenshot, headerLooksCentered } from './parse.js';
+import { parseAo3Screenshot, headerLooksCentered, authorWithDigitOnes, worksToSearchFor } from './parse.js';
 
 const workPage = `Stats:
 Published: 2025-03-14 Words: 12,480 Chapters:
@@ -206,6 +206,37 @@ const headerEndingInChapterHeading = [
   { text: 'Chapter 3: Example', left: 290, top: 300, bottom: 350 },
 ];
 assert.equal(headerLooksCentered(headerEndingInChapterHeading, 0, 2), true, 'a centered chapter heading says nothing about alignment, so it is not judged');
+
+assert.equal(authorWithDigitOnes('ExampleAuthorll'), 'ExampleAuthor11', 'letters that look like 1 at the end of a name become digits');
+assert.equal(authorWithDigitOnes('example2Il4'), 'example2114', 'also next to a digit');
+assert.equal(authorWithDigitOnes('lilac_Illusion'), null, 'letters inside a name are left alone');
+
+// A phone screenshot cut under the author: the big title wraps in the middle of a word,
+// and the phone's buttons at the bottom are read as symbols.
+const bigTitleSplitMidWord = 'Published: 2026-01-01\nKudos: 12 Bookmarks:\n3 Hits: 456\nExampl\nary work\nto be\nread\nexample_author\n[1 @) <';
+assert.deepEqual(
+  parseAo3Screenshot(bigTitleSplitMidWord),
+  { title: 'Exampl ary work to be read', author: 'example_author' },
+  'big title over four short lines, no summary, phone buttons below the author',
+);
+assert.deepEqual(
+  worksToSearchFor(bigTitleSplitMidWord),
+  [
+    { title: 'Exampl ary work to be read', author: 'example_author' },
+    { title: 'Examplary work to be read', author: 'example_author' },
+    { title: 'Exampl ary work to be read', author: null },
+    { title: 'Examplary work to be read', author: null },
+    { title: 'Exampl ary work to be read example_author', author: null },
+    { title: null, author: 'example_author' },
+  ],
+  'guesses in order: as read, split word glued, each title alone, author line taken as title, author alone',
+);
+assert.deepEqual(
+  worksToSearchFor('Kudos: 12 Hits: 456\nExample Work\nExampleAuthorll\nSummary:\nx')[1],
+  { title: 'Example Work', author: 'ExampleAuthor11' },
+  'second guess reads look-alike letters at the end of the author as digits',
+);
+assert.deepEqual(worksToSearchFor('a cat photo taken by me'), [], 'no guesses for a non-AO3 image');
 
 assert.equal(parseAo3Screenshot('a cat photo taken by me'), null, 'non-AO3 image is ignored');
 console.log('ok');

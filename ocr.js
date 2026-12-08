@@ -1,8 +1,8 @@
-// Reads the text in an image and returns { title, author } when it is an AO3 screenshot.
+// Reads the text in an image and returns { title, author, otherGuesses } when it is an AO3 screenshot.
 // `author` is null when the screenshot does not show it.
 // Loaded by offscreen.js in Chrome and by background.js in Firefox. Both load
 // lib/tesseract.min.js first, which defines the global `Tesseract`.
-import { parseAo3Screenshot, findWorkHeader, headerLooksCentered } from './parse.js';
+import { worksToSearchFor, findWorkHeader, headerLooksCentered } from './parse.js';
 
 // lib/ is filled by `npm install` (see copy-ocr-files.js) with Tesseract and its English data.
 // One OCR worker, reused for every image. Tesseract queues jobs, so images are read one at a time.
@@ -27,6 +27,13 @@ function isAo3Address(url) {
 
 const MIN_HEADER_BAND_HEIGHT = 20; // px; anything shorter cannot hold a title and an author
 
+// The work as read, plus the other guesses to search for when AO3 does not find it
+// (see worksToSearchFor). Null when the text is not an AO3 screenshot.
+function workWithOtherGuesses(ocrText) {
+  const [work, ...otherGuesses] = worksToSearchFor(ocrText);
+  return work ? { ...work, otherGuesses } : null;
+}
+
 export async function findAo3Work(imageUrl) {
   const imageAddress = URL.parse(imageUrl);
   if (!imageAddress || !/^https?:$/.test(imageAddress.protocol)) return null;
@@ -50,7 +57,7 @@ export async function findAo3Work(imageUrl) {
   const { headerStart, headerEnd, hasSummary } = findWorkHeader(lineTexts);
   const hasStatsAboveHeader = headerStart > 0;
   // No work page header to read again: the one read is enough to decide.
-  if (!hasStatsAboveHeader && !hasSummary) return parseAo3Screenshot(wholeImage.text);
+  if (!hasStatsAboveHeader && !hasSummary) return workWithOtherGuesses(wholeImage.text);
   // Without a stats box, "Summary:" under two lines of text is the only clue. Plenty of
   // other pictures have that too; AO3's centered title and author tell them apart.
   if (!hasStatsAboveHeader && !headerLooksCentered(lines, headerStart, headerEnd)) return null;
@@ -62,7 +69,7 @@ export async function findAo3Work(imageUrl) {
   const bandTop = lines[headerStart - 1]?.bottom ?? 0;
   const bandBottom = lines[headerEnd]?.top ?? picture.height;
   const bandHeight = bandBottom - bandTop;
-  if (bandHeight < MIN_HEADER_BAND_HEIGHT) return parseAo3Screenshot(wholeImage.text);
+  if (bandHeight < MIN_HEADER_BAND_HEIGHT) return workWithOtherGuesses(wholeImage.text);
 
   const band = new OffscreenCanvas(picture.width, bandHeight);
   band.getContext('2d').drawImage(picture, 0, bandTop, picture.width, bandHeight, 0, 0, picture.width, bandHeight);
@@ -72,5 +79,5 @@ export async function findAo3Work(imageUrl) {
 
   // Swap the header lines of the first read for the ones from the second read.
   const textWithRereadHeader = [...lineTexts.slice(0, headerStart), ...headerLines, ...lineTexts.slice(headerEnd)].join('\n');
-  return parseAo3Screenshot(textWithRereadHeader) ?? parseAo3Screenshot(wholeImage.text);
+  return workWithOtherGuesses(textWithRereadHeader) ?? workWithOtherGuesses(wholeImage.text);
 }
