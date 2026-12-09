@@ -18,11 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -32,5 +29,15 @@ jobs:
       - name: Collect only the files the page needs
         run: mkdir _site && cp -r index.html parse.js ocr.js icons lib _site/
       - uses: actions/upload-pages-artifact@v5
+
+  # A separate job, as in GitHub's own example: by the time it starts, the upload above is
+  # fully saved. Deploying in the same job as the upload could not find it.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
