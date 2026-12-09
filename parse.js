@@ -21,7 +21,14 @@ const EDIT_CHAPTER_BUTTON = /Edit Chapter$/i;
 const CHAPTER_HEADING = /^Chapter \d+\b/i;
 
 const LISTING_HEADER = /^(.+) by (.+)$/;
-const TRAILING_LISTING_DATE = /\s+\d{1,2} [A-Z][a-z]{2} \d{4}$/; // "03 Dec 2026" sits right of the header
+// "03 Dec 2026" sits right of the header. OCR can put a stray mark like "~" before it.
+const TRAILING_LISTING_DATE = /\s+[^\p{L}\p{N}\s]*\s*\d{1,2} [A-Z][a-z]{2} \d{4}$/u;
+// The rating and warning squares left of the header read as junk such as "EJ)": a first word
+// with no lowercase letter and a symbol in it. A real title word like "(Not)" has lowercase.
+const RATING_SQUARES_AS_TEXT = /^(?=\S*[^\p{L}\p{N}\s])[^\p{Ll}\s]+\s+/u;
+// Every listing shows one of these as its first tag. Without a stats box (the screenshot is
+// cut above it), this and the dated "Title by Author" line are what say it is AO3.
+const ARCHIVE_WARNING = /No Archive Warnings Apply|Creator Chose Not To Use Archive Warnings|Graphic Depictions Of Violence|Major Character Death|Rape\/Non-Con|Underage/i;
 const LISTING_PAGE_HEADING = /^(\d+ - \d+ of [\d,]+ )?(Works|Bookmarks|Series) (by|in) /i; // "1 - 20 of 45 Works by someone"
 
 const COMMENT_HEADER = /^\S+ on (.+)$/;
@@ -81,8 +88,9 @@ function readWork(ocrText) {
   // A work page's stats box has "Published:", and "Summary:" follows its title and author.
   // A listing has neither: its date and summary carry no label.
   const isWorkPage = ocrText.includes('Published:') || findWorkHeader(lines).hasSummary;
-  if (hasStatsBox && !isWorkPage) {
-    const listedWork = parseListing(lines);
+  const showsArchiveWarning = ARCHIVE_WARNING.test(ocrText);
+  if ((hasStatsBox || showsArchiveWarning) && !isWorkPage) {
+    const listedWork = parseListing(lines, hasStatsBox);
     if (listedWork) return listedWork;
   }
   return parseWorkPage(lines, hasStatsBox) ?? parseComment(lines, ocrText);
@@ -92,8 +100,8 @@ function hasStatLabel(line) {
   return AO3_STAT_LABELS.some((label) => line.includes(label));
 }
 
-function parseListing(lines) {
-  const lastStatsLine = lines.findLastIndex(hasStatLabel);
+function parseListing(lines, hasStatsBox) {
+  const lastStatsLine = hasStatsBox ? lines.findLastIndex(hasStatLabel) : lines.length;
   const workHeaders = lines
     .slice(0, lastStatsLine)
     .map((line) => ({ hasDate: TRAILING_LISTING_DATE.test(line), withoutDate: line.replace(TRAILING_LISTING_DATE, '') }))
@@ -101,12 +109,13 @@ function parseListing(lines) {
 
   // The date sits on the same line as "Title by Author", so a dated line is the surest
   // header. A tag or summary line can also contain " by ".
-  const workHeader = workHeaders.find(({ hasDate }) => hasDate) ?? workHeaders[0];
+  // Without a stats box an undated "by" line is too weak a clue: plenty of text has " by ".
+  const workHeader = workHeaders.find(({ hasDate }) => hasDate) ?? (hasStatsBox ? workHeaders[0] : undefined);
   if (!workHeader) return null;
 
   // ponytail: a title that wraps onto two lines keeps only its last line.
-  const [, title, author] = workHeader.withoutDate.match(LISTING_HEADER);
-  return { title, author };
+  const [, titleAsRead, author] = workHeader.withoutDate.match(LISTING_HEADER);
+  return { title: titleAsRead.replace(RATING_SQUARES_AS_TEXT, ''), author };
 }
 
 function parseComment(lines, ocrText) {

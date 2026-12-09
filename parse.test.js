@@ -248,3 +248,21 @@ assert.deepEqual(worksToSearchFor('a cat photo taken by me'), [], 'no guesses fo
 
 assert.equal(parseAo3Screenshot('a cat photo taken by me'), null, 'non-AO3 image is ignored');
 console.log('ok');
+
+// Listing cut above the stats box: OCR as read from a real screenshot, names made up.
+const listingWithoutStats = `EJ) Example Ache by sample teeth ~ 26 Dec 2026
+Example Fandom | Another Fandom - All
+S Media Types, Example Fandom (TV),
+No Archive Warnings Apply, Person A/Person B
+Pining, Second Chances, Happy Ending
+An example summary that goes on by the sea.`;
+assert.deepEqual(
+  parseAo3Screenshot(listingWithoutStats),
+  { title: 'Example Ache', author: 'sample teeth' },
+  'listing cut above the stats: rating squares and the mark before the date are dropped',
+);
+assert.equal(
+  parseAo3Screenshot('No Archive Warnings Apply\nA walk by the sea\nmore text'),
+  null,
+  'without a stats box, an undated "by" line is not taken for a listing header',
+);
