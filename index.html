@@ -41,6 +41,7 @@
     label.pick { display: block; padding: 1rem; border: 2px dashed #900; border-radius: 0.75rem; text-align: center; cursor: pointer; }
     label.pick:focus-within { outline: 3px solid #222; outline-offset: 3px; }
     label.pick input { display: block; margin: 0.75rem auto 0; max-width: 100%; }
+    label.pick.dragging-over { background: #fbeaea; border-style: solid; }
     .screenshot-result { display: grid; grid-template-columns: 5rem 1fr; gap: 0.75rem; margin-top: 1.5rem; }
     .screenshot-result img { width: 5rem; border-radius: 0.5rem; border: 1px solid #ddd; }
     .screenshot-result p { margin: 0; }
@@ -60,7 +61,7 @@
       <h2 id="picker-heading">Find the AO3 work in a screenshot</h2>
       <p>Saw a screenshot of an AO3 work with no link? Pick one or more and get a search on AO3 for each.</p>
       <label class="pick">
-        Pick screenshots
+        Pick screenshots, or drop them here
         <input type="file" accept="image/*" multiple id="screenshot-picker">
       </label>
       <p>The pictures are read on your device and are not uploaded. AO3 is only contacted when you tap a search.</p>
@@ -110,9 +111,26 @@
       }
     }
 
-    screenshotPicker.addEventListener('change', async () => {
+    screenshotPicker.addEventListener('change', () => readScreenshots([...screenshotPicker.files]));
+
+    // Dropping pictures on the box works like picking them.
+    const dropArea = screenshotPicker.closest('label');
+    dropArea.addEventListener('dragover', (event) => {
+      event.preventDefault(); // without this, the browser does not allow a drop here
+      dropArea.classList.add('dragging-over');
+    });
+    dropArea.addEventListener('dragleave', () => dropArea.classList.remove('dragging-over'));
+    dropArea.addEventListener('drop', (event) => {
+      event.preventDefault();
+      dropArea.classList.remove('dragging-over');
+      readScreenshots([...event.dataTransfer.files].filter((file) => file.type.startsWith('image/')));
+    });
+    // A picture dropped next to the box would otherwise replace this page with the picture.
+    window.addEventListener('dragover', (event) => event.preventDefault());
+    window.addEventListener('drop', (event) => event.preventDefault());
+
+    async function readScreenshots(screenshots) {
       screenshotResults.replaceChildren();
-      const screenshots = [...screenshotPicker.files];
       const resultBoxes = screenshots.map((screenshot, screenshotNumber) => {
         const resultBox = document.createElement('article');
         resultBox.className = 'screenshot-result';
@@ -149,7 +167,7 @@
         readingStatus.textContent = describeWork(work);
         addSearchLinks([work, ...work.otherGuesses], screenshotSearches);
       }
-    });
+    }
 
     function describeWork({ title, author }) {
       if (!title) return `Found works by ${author}.`;
