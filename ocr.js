@@ -1,7 +1,7 @@
 // Reads the text in an image and returns { title, author, otherGuesses } when it is an AO3 screenshot.
 // `author` is null when the screenshot does not show it.
-// Loaded by offscreen.js in Chrome and by background.js in Firefox. Both load
-// lib/tesseract.min.js first, which defines the global `Tesseract`.
+// Loaded by offscreen.js in Chrome, by background.js in Firefox, and by index.html (the phone
+// page). All of them load lib/tesseract.min.js first, which defines the global `Tesseract`.
 import { worksToSearchFor, findWorkHeader, headerLooksCentered } from './parse.js';
 
 // lib/ is filled by `npm install` (see copy-ocr-files.js) with Tesseract and its English data.
@@ -9,9 +9,10 @@ import { worksToSearchFor, findWorkHeader, headerLooksCentered } from './parse.j
 let ocrWorkerStarting;
 function getOcrWorker() {
   ocrWorkerStarting ??= Tesseract.createWorker('eng', 1, {
-    workerPath: chrome.runtime.getURL('lib/worker.min.js'),
-    corePath: chrome.runtime.getURL('lib/'),
-    langPath: chrome.runtime.getURL('lib'),
+    // Next to this file, so the same paths work in the extension and on index.html.
+    workerPath: new URL('lib/worker.min.js', import.meta.url).href,
+    corePath: new URL('lib/', import.meta.url).href,
+    langPath: new URL('lib', import.meta.url).href,
     workerBlobURL: false,
   }).catch((error) => {
     ocrWorkerStarting = undefined; // let the next image try to start it again
@@ -42,10 +43,14 @@ export async function findAo3Work(imageUrl) {
   // (it could forward to AO3).
   if (isAo3Address(imageAddress)) return null;
 
-  const worker = await getOcrWorker();
   const imageResponse = await fetch(imageUrl, { redirect: 'error' });
   if (!imageResponse.ok) throw new Error(`image download answered ${imageResponse.status}`);
-  const imageBlob = await imageResponse.blob();
+  return readAo3Screenshot(await imageResponse.blob());
+}
+
+// Same answer as findAo3Work, for a picture that is already on this device.
+export async function readAo3Screenshot(imageBlob) {
+  const worker = await getOcrWorker();
   // A GIF is an animation or a sticker, not a screenshot. Tesseract would read its first
   // frame and warn about the rest.
   if (imageBlob.type === 'image/gif') return null;

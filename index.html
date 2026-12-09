@@ -2,6 +2,10 @@
 <!-- Prototype for phones. An iPhone Shortcut reads the text of an AO3 screenshot and opens
      this page with ?text=<the text, URL-encoded>. This page finds the title and author in it and
      links to AO3's search.
+     When the Shortcut sends several pictures' texts, joined by ###, the page uses the first one
+     that looks like an AO3 screenshot.
+     Opened without text, the page lets you pick screenshots and reads them here, on the device,
+     with the same reader as the extension (ocr.js and lib/).
      A web page cannot read AO3's answers (AO3 blocks that for other sites), so unlike the
      extension it cannot open the work directly. It lists the searches to try instead. -->
 <html lang="en">
@@ -34,6 +38,12 @@
     a:focus-visible { outline: 3px solid #222; outline-offset: 3px; }
     a.search { display: block; margin-top: 0.75rem; padding: 0.9rem; border-radius: 0.75rem; background: #900; color: white; text-decoration: none; }
     a.search.other { background: #eee; color: #222; }
+    label.pick { display: block; padding: 1rem; border: 2px dashed #900; border-radius: 0.75rem; text-align: center; cursor: pointer; }
+    label.pick:focus-within { outline: 3px solid #222; outline-offset: 3px; }
+    label.pick input { display: block; margin: 0.75rem auto 0; max-width: 100%; }
+    .screenshot-result { display: grid; grid-template-columns: 5rem 1fr; gap: 0.75rem; margin-top: 1.5rem; }
+    .screenshot-result img { width: 5rem; border-radius: 0.5rem; border: 1px solid #ddd; }
+    .screenshot-result p { margin: 0; }
     footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.85rem; color: #555; }
     footer a { color: #555; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -46,6 +56,18 @@
   </header>
 
   <main>
+    <section id="picker-section" aria-labelledby="picker-heading">
+      <h2 id="picker-heading">Find the AO3 work in a screenshot</h2>
+      <p>Saw a screenshot of an AO3 work with no link? Pick one or more and get a search on AO3 for each.</p>
+      <label class="pick">
+        Pick screenshots
+        <input type="file" accept="image/*" multiple id="screenshot-picker">
+      </label>
+      <p>The pictures are read on your device and are not uploaded. AO3 is only contacted when you tap a search.</p>
+      <p>On a computer, the AO3 Finder browser extension puts the button right on the screenshot.</p>
+      <div id="screenshot-results"></div>
+    </section>
+
     <p id="status" role="status"></p>
     <div id="searches"></div>
   </main>
@@ -59,27 +81,84 @@
     </p>
   </footer>
 
+  <script src="lib/tesseract.min.js"></script>
   <script type="module">
     import { worksToSearchFor } from './parse.js';
+    import { readAo3Screenshot } from './ocr.js';
 
     const statusLine = document.getElementById('status');
     const searchList = document.getElementById('searches');
+    const screenshotPicker = document.getElementById('screenshot-picker');
+    const screenshotResults = document.getElementById('screenshot-results');
 
     // The text an iPhone Shortcut already read from the screenshot.
     const textFromShortcut = new URLSearchParams(location.search).get('text');
-    if (textFromShortcut === null) {
-      statusLine.textContent = 'Share an AO3 screenshot to the AO3 Finder shortcut to use this page.';
-    } else {
+    // When the Shortcut sends several pictures, their texts are joined by this.
+    const BETWEEN_PICTURES = '###';
+
+    if (textFromShortcut !== null) {
+      document.getElementById('picker-section').hidden = true;
       // Unlike the extension, there is no second read of the title strip and no centered-title
       // check: the Shortcut sends text only, no picture or line positions.
-      const [work, ...otherGuesses] = worksToSearchFor(textFromShortcut);
-      if (work) showSearches({ ...work, otherGuesses });
-      else statusLine.textContent = 'This does not look like an AO3 screenshot.';
+      const pictureTexts = textFromShortcut.split(BETWEEN_PICTURES);
+      const firstAo3Guesses = pictureTexts.map(worksToSearchFor).find(guesses => guesses.length > 0) ?? [];
+      if (firstAo3Guesses.length > 0) {
+        statusLine.textContent = describeWork(firstAo3Guesses[0]);
+        addSearchLinks(firstAo3Guesses, searchList);
+      } else {
+        statusLine.textContent = 'This does not look like an AO3 screenshot.';
+      }
     }
 
-    function showSearches(work) {
-      statusLine.textContent = work.author ? `Found “${work.title}” by ${work.author}.` : `Found “${work.title}”.`;
-      [work, ...work.otherGuesses].forEach(({ title, author }, guessNumber) => {
+    screenshotPicker.addEventListener('change', async () => {
+      screenshotResults.replaceChildren();
+      const screenshots = [...screenshotPicker.files];
+      const resultBoxes = screenshots.map((screenshot, screenshotNumber) => {
+        const resultBox = document.createElement('article');
+        resultBox.className = 'screenshot-result';
+        const thumbnail = document.createElement('img');
+        thumbnail.src = URL.createObjectURL(screenshot);
+        thumbnail.alt = `Screenshot ${screenshotNumber + 1} of ${screenshots.length}`;
+        const readingStatus = document.createElement('p');
+        readingStatus.setAttribute('role', 'status');
+        readingStatus.textContent = 'Waiting…';
+        const screenshotSearches = document.createElement('div');
+        const details = document.createElement('div');
+        details.append(readingStatus, screenshotSearches);
+        resultBox.append(thumbnail, details);
+        screenshotResults.append(resultBox);
+        return { screenshot, readingStatus, screenshotSearches };
+      });
+
+      // One at a time: Tesseract reads one picture at a time anyway, and this way each
+      // result shows up as soon as its picture is read.
+      for (const [screenshotNumber, { screenshot, readingStatus, screenshotSearches }] of resultBoxes.entries()) {
+        readingStatus.textContent = screenshotNumber === 0 ? 'Reading… the first picture takes a few seconds.' : 'Reading…';
+        let work;
+        try {
+          work = await readAo3Screenshot(screenshot);
+        } catch (error) {
+          console.warn('[AO3 Finder] could not read the screenshot', error);
+          readingStatus.textContent = 'Could not read this picture.';
+          continue;
+        }
+        if (!work) {
+          readingStatus.textContent = 'This does not look like an AO3 screenshot.';
+          continue;
+        }
+        readingStatus.textContent = describeWork(work);
+        addSearchLinks([work, ...work.otherGuesses], screenshotSearches);
+      }
+    });
+
+    function describeWork({ title, author }) {
+      if (!title) return `Found works by ${author}.`;
+      return author ? `Found “${title}” by ${author}.` : `Found “${title}”.`;
+    }
+
+    // Links only: AO3 is not contacted until someone taps one.
+    function addSearchLinks(guesses, linkList) {
+      guesses.forEach(({ title, author }, guessNumber) => {
         const searchFields = {};
         if (title) searchFields['work_search[title]'] = title;
         if (author) searchFields['work_search[creators]'] = author;
@@ -94,7 +173,7 @@
         newTabNote.className = 'visually-hidden';
         newTabNote.textContent = ' (opens in a new tab)';
         searchLink.append(newTabNote);
-        searchList.append(searchLink);
+        linkList.append(searchLink);
       });
     }
   </script>
