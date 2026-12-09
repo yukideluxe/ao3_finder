@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!-- Prototype for phones. An iPhone Shortcut reads the text of an AO3 screenshot and opens
+     this page with ?text=<the text, URL-encoded>. This page finds the title and author in it and
+     links to AO3's search.
+     A web page cannot read AO3's answers (AO3 blocks that for other sites), so unlike the
+     extension it cannot open the work directly. It lists the searches to try instead. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AO3 Finder: find the AO3 work in a screenshot</title>
+  <meta name="description" content="Share a screenshot of an Archive of Our Own work and get a search for its title and author. Unofficial, not affiliated with AO3.">
+  <meta name="theme-color" content="#990000">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="icons/icon-128.png">
+
+  <!-- What link previews show when someone shares this page.
+       ponytail: og:image and og:url assume the GitHub Pages address; change them if the page moves. -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AO3 Finder">
+  <meta property="og:description" content="Share a screenshot of an AO3 work and get a search for its title and author.">
+  <meta property="og:url" content="https://yukideluxe.github.io/ao3_finder/">
+  <meta property="og:image" content="https://yukideluxe.github.io/ao3_finder/icons/icon-128.png">
+  <meta name="twitter:card" content="summary">
+
+  <style>
+    body { font: 18px/1.5 system-ui, sans-serif; color: #222; max-width: 32rem; margin: 0 auto; padding: 1.5rem; }
+    header { display: flex; align-items: center; gap: 0.75rem; }
+    header img { width: 3.5rem; height: 3.5rem; }
+    h1 { color: #900; margin: 0; }
+    a { color: #900; }
+    a:focus-visible { outline: 3px solid #222; outline-offset: 3px; }
+    a.search { display: block; margin-top: 0.75rem; padding: 0.9rem; border-radius: 0.75rem; background: #900; color: white; text-decoration: none; }
+    a.search.other { background: #eee; color: #222; }
+    footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.85rem; color: #555; }
+    footer a { color: #555; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="icons/icon.svg" alt="">
+    <h1>AO3 Finder</h1>
+  </header>
+
+  <main>
+    <p id="status" role="status"></p>
+    <div id="searches"></div>
+  </main>
+
+  <footer>
+    <p>Unofficial project. Not affiliated with Archive of Our Own or the Organization for Transformative Works.</p>
+    <p>
+      <a href="https://github.com/yukideluxe/ao3_finder">Source code</a> ·
+      <a href="https://github.com/yukideluxe/ao3_finder/blob/main/PRIVACY.md">Privacy</a> ·
+      <a href="https://github.com/yukideluxe/ao3_finder/issues">Report a problem</a>
+    </p>
+  </footer>
+
+  <script type="module">
+    import { worksToSearchFor } from './parse.js';
+
+    const statusLine = document.getElementById('status');
+    const searchList = document.getElementById('searches');
+
+    // The text an iPhone Shortcut already read from the screenshot.
+    const textFromShortcut = new URLSearchParams(location.search).get('text');
+    if (textFromShortcut === null) {
+      statusLine.textContent = 'Share an AO3 screenshot to the AO3 Finder shortcut to use this page.';
+    } else {
+      // Unlike the extension, there is no second read of the title strip and no centered-title
+      // check: the Shortcut sends text only, no picture or line positions.
+      const [work, ...otherGuesses] = worksToSearchFor(textFromShortcut);
+      if (work) showSearches({ ...work, otherGuesses });
+      else statusLine.textContent = 'This does not look like an AO3 screenshot.';
+    }
+
+    function showSearches(work) {
+      statusLine.textContent = work.author ? `Found “${work.title}” by ${work.author}.` : `Found “${work.title}”.`;
+      [work, ...work.otherGuesses].forEach(({ title, author }, guessNumber) => {
+        const searchFields = {};
+        if (title) searchFields['work_search[title]'] = title;
+        if (author) searchFields['work_search[creators]'] = author;
+        const searchLink = document.createElement('a');
+        searchLink.className = guessNumber === 0 ? 'search' : 'search other';
+        searchLink.href = 'https://archiveofourown.org/works/search?' + new URLSearchParams(searchFields);
+        searchLink.target = '_blank';
+        searchLink.rel = 'noopener';
+        const searchedFor = title ? [`“${title}”`, author && `by ${author}`].filter(Boolean).join(' ') : `everything by ${author}`;
+        searchLink.textContent = guessNumber === 0 ? `🔎 Search AO3 for ${searchedFor}` : `Not it? Try ${searchedFor}`;
+        const newTabNote = document.createElement('span');
+        newTabNote.className = 'visually-hidden';
+        newTabNote.textContent = ' (opens in a new tab)';
+        searchLink.append(newTabNote);
+        searchList.append(searchLink);
+      });
+    }
+  </script>
+</body>
+</html>

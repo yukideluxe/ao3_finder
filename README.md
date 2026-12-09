@@ -122,6 +122,7 @@ When something fails, the browser console shows a message starting with `[AO3 Fi
 | `ocr.js` | Downloads an image and reads its text with Tesseract. |
 | `offscreen.html`, `offscreen.js` | Chrome only. A hidden page that runs `ocr.js`. |
 | `parse.js` | Decides from the text whether the image is an AO3 screenshot, and picks out the title and author. |
+| `index.html` | A page for phones, not part of the extension. An iPhone Shortcut reads a screenshot's text and opens this page with `?text=<the text>`. The page uses `parse.js` to list AO3 searches to try. |
 | `parse.test.js` | Tests for `parse.js`. The works and authors in it are made up; the layout copies real screenshots. |
 | `lib/` | Tesseract, the program that turns pictures of letters into text. Not in git: `npm install` fills it. |
 | `copy-ocr-files.js` | Runs after `npm install` and copies the Tesseract files from `node_modules/` into `lib/`. |
