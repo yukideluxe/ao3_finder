@@ -27,6 +27,9 @@ function isAo3Address(url) {
 }
 
 const MIN_HEADER_BAND_HEIGHT = 20; // px; anything shorter cannot hold a title and an author
+// Tesseract misreads letters that are very tall: the big title "it)" alone on a line comes out
+// as "1t)". The title band is shrunk until its typical line is at most this tall.
+const MAX_HEADER_LINE_HEIGHT = 40; // px
 
 // A collage or a decorated card can hold an AO3 page as one box among pictures. Read as a
 // whole, Tesseract glues the AO3 lines to the junk it reads in the pictures beside them.
@@ -95,8 +98,12 @@ export async function readAo3Screenshot(imageBlob) {
   const bandHeight = bandBottom - bandTop;
   if (bandHeight < MIN_HEADER_BAND_HEIGHT) return workWithOtherGuesses(wholeImage.text);
 
-  const band = new OffscreenCanvas(picture.width, bandHeight);
-  band.getContext('2d').drawImage(picture, 0, bandTop, picture.width, bandHeight, 0, 0, picture.width, bandHeight);
+  // The median, because a line the first read glued to a speck nearby looks far taller.
+  const headerLineHeights = lines.slice(headerStart, headerEnd).map((line) => line.bottom - line.top).sort((a, b) => a - b);
+  const typicalLineHeight = headerLineHeights[Math.floor(headerLineHeights.length / 2)];
+  const shrink = typicalLineHeight ? Math.min(1, MAX_HEADER_LINE_HEIGHT / typicalLineHeight) : 1;
+  const band = new OffscreenCanvas(Math.round(picture.width * shrink), Math.round(bandHeight * shrink));
+  band.getContext('2d').drawImage(picture, 0, bandTop, picture.width, bandHeight, 0, 0, band.width, band.height);
   picture.close(); // frees the decoded picture now instead of whenever the browser gets to it
   const bandText = (await worker.recognize(await band.convertToBlob())).data.text;
   const headerLines = bandText.split('\n').map((line) => line.trim()).filter(Boolean);
