@@ -28,6 +28,19 @@ function isAo3Address(url) {
 
 const MIN_HEADER_BAND_HEIGHT = 20; // px; anything shorter cannot hold a title and an author
 
+// A collage or a decorated card can hold an AO3 page as one box among pictures. Read as a
+// whole, Tesseract glues the AO3 lines to the junk it reads in the pictures beside them.
+// The AO3 box has one plain background, so starting next to "Summary:" and walking out until
+// the color changes finds the box.
+const SUMMARY_LABEL_WORD = /^(Summary|Notes):$/;
+const MIN_LABEL_CONFIDENCE = 80;
+const MAX_COLOR_DIFFERENCE = 60; // red + green + blue difference that still counts as background
+const EDGE_WIDTH = 3; // px of another color in a row: the box ends there. Fewer is a speck.
+// A normal screenshot's page fills the picture's width, or reaches at least one side (a
+// scroll bar can sit on the other). A box that is narrow, or clear of both sides, is cut out.
+const MAX_BOX_SHARE_OF_WIDTH = 0.75;
+const MIN_SIDE_GAP_SHARE = 0.03;
+
 // The work as read, plus the other guesses to search for when AO3 does not find it
 // (see worksToSearchFor). Null when the text is not an AO3 screenshot.
 function workWithOtherGuesses(ocrText) {
@@ -62,6 +75,9 @@ export async function readAo3Screenshot(imageBlob) {
     .filter((line) => line.text);
   const lineTexts = lines.map((line) => line.text);
 
+  const box = await findAo3BoxInPicture(imageBlob, wholeImage.words);
+  if (box) return readAo3Screenshot(box);
+
   const { headerStart, headerEnd, hasSummary } = findWorkHeader(lineTexts);
   const hasStatsAboveHeader = headerStart > 0;
   // No work page header to read again: the one read is enough to decide.
@@ -88,4 +104,62 @@ export async function readAo3Screenshot(imageBlob) {
   // Swap the header lines of the first read for the ones from the second read.
   const textWithRereadHeader = [...lineTexts.slice(0, headerStart), ...headerLines, ...lineTexts.slice(headerEnd)].join('\n');
   return workWithOtherGuesses(textWithRereadHeader) ?? workWithOtherGuesses(wholeImage.text);
+}
+
+// The part of the picture holding the AO3 page, as a PNG blob, or null when the AO3 page fills
+// the picture (or there is no "Summary:" to start from).
+async function findAo3BoxInPicture(imageBlob, words) {
+  const label = words.find((word) => SUMMARY_LABEL_WORD.test(word.text) && word.confidence >= MIN_LABEL_CONFIDENCE);
+  if (!label) return null;
+
+  const picture = await createImageBitmap(imageBlob);
+  const canvas = new OffscreenCanvas(picture.width, picture.height);
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(picture, 0, 0);
+  picture.close();
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+
+  // The row through the middle of "Summary:" is plain background on both sides of the word.
+  const labelMiddle = Math.round((label.bbox.y0 + label.bbox.y1) / 2);
+  const background = colorAt(pixels, Math.max(0, label.bbox.x0 - EDGE_WIDTH), labelMiddle);
+  const left = lastBackgroundPixel(pixels, background, label.bbox.x0 - EDGE_WIDTH, labelMiddle, -1, 0);
+  const right = lastBackgroundPixel(pixels, background, label.bbox.x1 + EDGE_WIDTH, labelMiddle, 1, 0);
+  const isNarrow = right - left < pixels.width * MAX_BOX_SHARE_OF_WIDTH;
+  const minSideGap = pixels.width * MIN_SIDE_GAP_SHARE;
+  const isClearOfBothSides = left > minSideGap && right < pixels.width - 1 - minSideGap;
+  if (!isNarrow && !isClearOfBothSides) return null;
+
+  // The box's left margin is empty, so walking up and down it finds the top and bottom.
+  const marginX = left + EDGE_WIDTH;
+  const top = lastBackgroundPixel(pixels, background, marginX, labelMiddle, 0, -1);
+  const bottom = lastBackgroundPixel(pixels, background, marginX, labelMiddle, 0, 1);
+
+  const box = new OffscreenCanvas(right - left + 1, bottom - top + 1);
+  box.getContext('2d').drawImage(canvas, left, top, box.width, box.height, 0, 0, box.width, box.height);
+  return box.convertToBlob();
+}
+
+function colorAt(pixels, x, y) {
+  const start = (y * pixels.width + x) * 4;
+  return pixels.data.slice(start, start + 3);
+}
+
+// Walks from (x, y) one pixel at a time in the direction (stepX, stepY) and returns the last
+// x or y still on the background before an edge or the end of the picture.
+function lastBackgroundPixel(pixels, background, x, y, stepX, stepY) {
+  let lastOnBackground = stepX ? x : y;
+  let otherColorRun = 0;
+  while (x >= 0 && y >= 0 && x < pixels.width && y < pixels.height) {
+    const [red, green, blue] = colorAt(pixels, x, y);
+    const difference = Math.abs(red - background[0]) + Math.abs(green - background[1]) + Math.abs(blue - background[2]);
+    if (difference <= MAX_COLOR_DIFFERENCE) {
+      otherColorRun = 0;
+      lastOnBackground = stepX ? x : y;
+    } else if (++otherColorRun >= EDGE_WIDTH) {
+      break;
+    }
+    x += stepX;
+    y += stepY;
+  }
+  return lastOnBackground;
 }

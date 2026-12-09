@@ -57,6 +57,8 @@ The stats box is the block with `Words:`, `Chapters:`, `Kudos:`, `Hits:`, `Bookm
 
 It works with AO3's light and dark themes.
 
+The AO3 part can also be one box inside a bigger picture, such as a collage or a card with drawings around it, as long as the box shows "Summary:" and has a plain background. The extension cuts that box out and reads only it.
+
 ## Install
 
 There is no store version. You download the folder and load it yourself.
