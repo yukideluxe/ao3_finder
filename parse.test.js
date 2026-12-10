@@ -1,7 +1,7 @@
 // Every work, author and character below is made up. The line breaks and stats layout
 // copy what the OCR produces for real AO3 screenshots.
 import assert from 'node:assert/strict';
-import { parseAo3Screenshot, headerLooksCentered, authorWithDigitOnes, worksToSearchFor } from './parse.js';
+import { parseAo3Screenshot, headerLooksCentered, authorWithLookAlikeDigits, worksToSearchFor } from './parse.js';
 
 const workPage = `Stats:
 Published: 2025-03-14 Words: 12,480 Chapters:
@@ -207,9 +207,13 @@ const headerEndingInChapterHeading = [
 ];
 assert.equal(headerLooksCentered(headerEndingInChapterHeading, 0, 2), true, 'a centered chapter heading says nothing about alignment, so it is not judged');
 
-assert.equal(authorWithDigitOnes('ExampleAuthorll'), 'ExampleAuthor11', 'letters that look like 1 at the end of a name become digits');
-assert.equal(authorWithDigitOnes('example2Il4'), 'example2114', 'also next to a digit');
-assert.equal(authorWithDigitOnes('lilac_Illusion'), null, 'letters inside a name are left alone');
+assert.equal(authorWithLookAlikeDigits('ExampleAuthorll'), 'ExampleAuthor11', 'letters that look like 1 at the end of a name become digits');
+assert.equal(authorWithLookAlikeDigits('example2Il4'), 'example2114', 'also next to a digit');
+assert.equal(authorWithLookAlikeDigits('lilac_Illusion'), null, 'letters inside a name are left alone');
+assert.equal(authorWithLookAlikeDigits('sample_authorgg'), 'sample_author99', 'a g at the end of a name is a 9 that hangs below the line');
+assert.equal(authorWithLookAlikeDigits('ExampleWriterg1'), 'ExampleWriter91', 'a g next to a digit too');
+assert.equal(authorWithLookAlikeDigits('ExampleWritergl'), 'ExampleWriter91', 'a g and a look-alike 1 together');
+assert.equal(authorWithLookAlikeDigits('singing_garden'), null, 'a g inside a name is left alone');
 
 // A phone screenshot cut under the author: the big title wraps in the middle of a word,
 // and the phone's buttons at the bottom are read as symbols.
@@ -244,7 +248,61 @@ assert.deepEqual(
   { title: 'Example Work', author: 'ExampleAuthor11' },
   'second guess reads look-alike letters at the end of the author as digits',
 );
+assert.deepEqual(
+  worksToSearchFor('Kudos: 12 Hits: 456\nExample Work\nexample_song\nSummary:\nx').slice(0, 2),
+  [
+    { title: 'Example Work', author: 'example_song' },
+    { title: 'Example Work', author: 'example_son9' },
+  ],
+  'a name ending in g is searched as read first: the g read as 9 is only the second guess',
+);
 assert.deepEqual(worksToSearchFor('a cat photo taken by me'), [], 'no guesses for a non-AO3 image');
+
+// A thin underscore is read as a space. Which of the underscores goes missing changes from
+// one read of the same picture to the next.
+assert.deepEqual(
+  worksToSearchFor('Kudos: 12 Hits: 456\nExample Work\nSample Example_Author\nSummary:\nx'),
+  [
+    { title: 'Example Work', author: 'Sample_Example_Author' },
+    { title: 'Example Work', author: null },
+    { title: 'Example Work Sample Example_Author', author: null },
+    { title: null, author: 'Sample_Example_Author' },
+  ],
+  'a space in a user name is an underscore; the "author line was title" guess keeps the line as read',
+);
+assert.equal(
+  parseAo3Screenshot('Kudos: 12 Hits: 456\nExample Work\nPen Name (example_author)\nSummary:\nx').author,
+  'Pen Name (example_author)',
+  'a pen name shown before the user name keeps its spaces',
+);
+assert.equal(
+  parseAo3Screenshot('Kudos: 12 Hits: 456\nExample Work\nfirst_author, second_author\nSummary:\nx').author,
+  'first_author, second_author',
+  'two authors keep the space after the comma',
+);
+
+// A phone screenshot cut above the title, as one box in a bigger picture: the first line is
+// the phone's status bar (signal, clock, battery), read with the colon of the clock missing.
+assert.deepEqual(
+  parseAo3Screenshot('anil = 114 AM 047%\nan example\ntitle?\nsample_author\nSummary:\nAn example summary.'),
+  { title: 'an example title?', author: 'sample_author' },
+  'the status bar line above the title is not part of the title',
+);
+assert.deepEqual(
+  parseAo3Screenshot('13:28 all 5G 81\nan example title\nsample_author\nSummary:\nAn example summary.'),
+  { title: 'an example title', author: 'sample_author' },
+  'a 24-hour clock marks the status bar too',
+);
+assert.deepEqual(
+  parseAo3Screenshot('3:15 AM\nsample_author\nSummary:\nAn example summary.'),
+  { title: '3:15 AM', author: 'sample_author' },
+  'a clock time is kept when it is the only title line',
+);
+assert.deepEqual(
+  parseAo3Screenshot('Kudos: 12 Hits: 456\nExample at 3:15 AM\nwraps here\nsample_author\nSummary:\nx'),
+  { title: 'Example at 3:15 AM wraps here', author: 'sample_author' },
+  'a clock time in a title right below the stats box is kept',
+);
 
 assert.equal(parseAo3Screenshot('a cat photo taken by me'), null, 'non-AO3 image is ignored');
 console.log('ok');
@@ -258,8 +316,8 @@ Pining, Second Chances, Happy Ending
 An example summary that goes on by the sea.`;
 assert.deepEqual(
   parseAo3Screenshot(listingWithoutStats),
-  { title: 'Example Ache', author: 'sample teeth' },
-  'listing cut above the stats: rating squares and the mark before the date are dropped',
+  { title: 'Example Ache', author: 'sample_teeth' },
+  'listing cut above the stats: rating squares and the mark before the date are dropped, the underscore read as a space is put back',
 );
 assert.equal(
   parseAo3Screenshot('No Archive Warnings Apply\nA walk by the sea\nmore text'),

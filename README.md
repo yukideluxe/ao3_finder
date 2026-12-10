@@ -17,7 +17,7 @@ Unofficial project. Not affiliated with AO3 or the Organization for Transformati
    - **One work found:** the work opens in a new tab. The button turns into `📖 <title> on AO3`, a direct link.
    - **Several found, or AO3 does not answer within 8 seconds:** the AO3 search page opens in a new tab.
    - **None found:** the text was probably misread, so the extension tries other searches, one at a time, and stops at the first that finds something. One click never sends AO3 more than 4 searches in total, so the last guesses in this list are left out when the earlier ones apply:
-     1. the author with look-alike letters read as digits (`namell` becomes `name11`),
+     1. the author with look-alike letters read as digits (`namell` becomes `name11`, `namegg` becomes `name99`),
      2. the title with a word that was split across two lines glued back together,
      3. the title alone, in case the author was misread,
      4. the title and the author line together as the title, in case the author is cut off the screenshot,
@@ -100,14 +100,15 @@ After changing any file, click the reload button for the extension on the same p
 ## Known limits
 
 - **Large decorative title fonts can be misread.** In one test screenshot a word in the title came out as three broken pieces. The button still appears, and when the author was read correctly the click ends on the list of their works.
-- **A digit `1` in the middle of an author name can be read as a letter `l`.** Only look-alike letters at the end of a name or next to a digit are retried as digits. The title-only search covers the rest.
+- **A digit `1` in the middle of an author name can be read as a letter `l`, and a `9` as a `g`.** Only look-alike letters at the end of a name or next to a digit are retried as digits. The title-only search covers the rest.
+- **Several underscores in a row in an author name** (`some___name`) come back as one when they are read as a space.
 - **A work page with no summary** shows story text right under the author. When the screenshot includes more than 4 lines after the stats box and no "Summary:", it gets no button.
 - **A listing title that wraps onto two lines** keeps only its last line.
 - **Listing screenshots** were only tested with typed text, not with a real screenshot.
 - **Other pictures can still get a button** when they look like a work page: a centered title and name above a "Summary:" line, or two lines above a "Chapter 1" heading, such as a book's title page.
 - **A comment cut down to just the comment** gets no button, because nothing in it says AO3.
 - **A work whose title is "Chapter 1: something"** is taken for a chapter heading when the stats box is cut off.
-- **Full phone screenshots cut above the title** may include the clock or address bar as part of the title.
+- **Full phone screenshots cut above the title** may include the address bar as part of the title. The line with the phone's clock is left out only when the clock is read as a time, such as `1:14 AM` or `13:28`.
 - **Images inside embedded frames** are skipped.
 - **English only.** The text reader ships with English data.
 - **Not tested on the real social sites yet.** It was tested on a local page that imitates a feed: small thumbnails, posts that are removed and rebuilt, images that load late.

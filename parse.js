@@ -53,6 +53,9 @@ const MAX_SEARCHES_PER_CLICK = 4;
 // Cut above the title: no stats box says "this is AO3", so the only clue is a "Summary:"
 // line with a short title and author above it. Big titles wrap, hence up to 6 title lines.
 const MAX_HEADER_LINES_WITHOUT_STATS = 7;
+// "1:14 AM" or "13:28": the clock in a phone's status bar. OCR often drops the colon of a
+// small clock ("114 AM"), so it is optional when AM or PM follows.
+const PHONE_CLOCK = /\b\d{1,2}:?\d{2} ?[AP]M\b|\b\d{1,2}:\d{2}\b/i;
 
 // The title and author as read, or null when the image is not an AO3 screenshot.
 export function parseAo3Screenshot(ocrText) {
@@ -60,23 +63,25 @@ export function parseAo3Screenshot(ocrText) {
 }
 
 // Every { title, author } worth asking AO3 for, best guess first. The first one is the
-// text as read. The others undo the usual ways a screenshot is misread, and are meant to
-// be searched one by one only after AO3 finds nothing for the guesses before. At most
+// text as read, with the underscores OCR missed in the author put back (see
+// authorWithUnderscores). The others undo the usual ways a screenshot is misread, and are
+// meant to be searched one by one only after AO3 finds nothing for the guesses before. At most
 // MAX_SEARCHES_PER_CLICK guesses, so the least likely ones can be left out. Either
 // `title` or `author` can be null, never both. Empty when this is not an AO3 screenshot.
 export function worksToSearchFor(ocrText) {
   const work = readWork(ocrText);
   if (!work) return [];
-  const { title, author, titleWithSplitWordsJoined } = work;
-  if (!author) return [{ title, author }];
+  const { title, author: authorLine, titleWithSplitWordsJoined } = work;
+  if (!authorLine) return [{ title, author: null }];
 
+  const author = authorWithUnderscores(authorLine);
   const guesses = [{ title, author }];
-  const authorWithOnes = authorWithDigitOnes(author);
-  if (authorWithOnes) guesses.push({ title, author: authorWithOnes });
+  const authorWithDigits = authorWithLookAlikeDigits(author);
+  if (authorWithDigits) guesses.push({ title, author: authorWithDigits });
   if (titleWithSplitWordsJoined) guesses.push({ title: titleWithSplitWordsJoined, author });
   guesses.push({ title, author: null }); // the author was misread some other way
   if (titleWithSplitWordsJoined) guesses.push({ title: titleWithSplitWordsJoined, author: null });
-  guesses.push({ title: `${title} ${author}`, author: null }); // the author is cut off: the last line was title
+  guesses.push({ title: `${title} ${authorLine}`, author: null }); // the author is cut off: the last line was title
   guesses.push({ title: null, author }); // the title was misread: AO3 lists the author's works
   return guesses.slice(0, MAX_SEARCHES_PER_CLICK);
 }
@@ -176,24 +181,44 @@ export function headerLooksCentered(positionedLines, headerStart, headerEnd) {
   return headerLines.some((headerLine) => headerLine.left - labelLine.left > labelHeight);
 }
 
+// An AO3 user name has only letters, digits and underscores, so a space in one is an
+// underscore OCR missed: a thin underscore reads as "sample author" or "sample_ author".
+// Spaces stay in "Pen Name (user_name)" and "first_author, second_author": a pen name can
+// have spaces, and AO3 always shows the user name in brackets after it.
+// ponytail: "sample___author" read as "sample author" gets one underscore back, not three.
+// The width of the gap in the picture would tell how many there were.
+function authorWithUnderscores(authorLine) {
+  const isPlainUserName = !/[(),]/.test(authorLine);
+  return isPlainUserName ? authorLine.replace(/\s*_\s*|\s+/g, '_') : authorLine;
+}
+
 // In the serif fonts AO3 screenshots often use, the digit 1 looks like a lowercase L or a
-// capital i, and Tesseract reads "name11" as "namell". Returns the author name with those
-// letters turned into 1 where a digit is likely (at the end of the name, or next to a
-// digit), or null when that changes nothing. Only a second guess: "hazel" becomes "haze1",
-// so it is searched for only after AO3 finds nothing under the name as read.
-// ponytail: only l/I -> 1. O -> 0 and S -> 5 would follow the same pattern if they show up.
-export function authorWithDigitOnes(author) {
-  const withOnes = author.replace(/[lI|]+(?=\d|$)|(?<=\d)[lI|]+/g, (letters) => '1'.repeat(letters.length));
-  return withOnes === author ? null : withOnes;
+// capital i, and the digit 9 hangs below the line like a g. Tesseract reads "name11" as
+// "namell" and "name99" as "namegg". Returns the author name with those letters turned
+// into digits where a digit is likely (at the end of the name, or next to a digit), or
+// null when that changes nothing. Only a second guess: "hazel" becomes "haze1" and
+// "darling" becomes "darlin9", so it is searched for only after AO3 finds nothing under
+// the name as read.
+// ponytail: only l/I -> 1 and g -> 9. O -> 0 and S -> 5 would follow the same pattern if they show up.
+export function authorWithLookAlikeDigits(author) {
+  const withDigits = author.replace(/[lI|g]+(?=\d|$)|(?<=\d)[lI|g]+/g, (letters) => letters.replaceAll('g', '9').replace(/[lI|]/g, '1'));
+  return withDigits === author ? null : withDigits;
 }
 
 function parseWorkPage(lines, hasStatsBox) {
-  const { headerStart, headerEnd: lineAfterHeader, hasSummary } = findWorkHeader(lines);
+  const { headerStart: lineAfterStats, headerEnd: lineAfterHeader, hasSummary } = findWorkHeader(lines);
   if (!hasStatsBox && !hasSummary) return null; // nothing says this is AO3
 
   // With no "Summary:" the header runs to the end of the picture, phone buttons included.
   let headerEnd = lineAfterHeader;
-  while (!hasSummary && headerEnd > headerStart && !HAS_A_WORD.test(lines[headerEnd - 1])) headerEnd--;
+  while (!hasSummary && headerEnd > lineAfterStats && !HAS_A_WORD.test(lines[headerEnd - 1])) headerEnd--;
+
+  // With no stats line above it the header starts at the top of the picture, the phone's
+  // status bar included: its clock and battery read as a line like "all 1:14 AM 64%".
+  // Only skipped when a title line and the author are left: a work can be titled "3:15 AM".
+  const firstLineIsStatusBar = lineAfterStats === 0 && PHONE_CLOCK.test(lines[0]);
+  const linesBelowFirstLine = headerEnd - 1;
+  const headerStart = firstLineIsStatusBar && linesBelowFirstLine >= 2 ? 1 : lineAfterStats;
 
   const headerLineCount = headerEnd - headerStart;
   const titleLines = lines.slice(headerStart, headerEnd - 1);
