@@ -23,9 +23,9 @@ const CHAPTER_HEADING = /^Chapter \d+\b/i;
 const LISTING_HEADER = /^(.+) by (.+)$/;
 // "03 Dec 2026" sits right of the header. OCR can put a stray mark like "~" before it.
 const TRAILING_LISTING_DATE = /\s+[^\p{L}\p{N}\s]*\s*\d{1,2} [A-Z][a-z]{2} \d{4}$/u;
-// The rating and warning squares left of the header read as junk such as "EJ)": a first word
-// with no lowercase letter and a symbol in it. A real title word like "(Not)" has lowercase.
-const RATING_SQUARES_AS_TEXT = /^(?=\S*[^\p{L}\p{N}\s])[^\p{Ll}\s]+\s+/u;
+// On a narrow screen the header wraps. The first line keeps the start of the title and the
+// date; the second line has the rest of the title, often none, and "by Author".
+const WRAPPED_LISTING_BYLINE = /^(?:(.+) )?by (.+)$/;
 // Every listing shows one of these as its first tag. Without a stats box (the screenshot is
 // cut above it), this and the dated "Title by Author" line are what say it is AO3.
 const ARCHIVE_WARNING = /No Archive Warnings Apply|Creator Chose Not To Use Archive Warnings|Graphic Depictions Of Violence|Major Character Death|Rape\/Non-Con|Underage/i;
@@ -111,18 +111,49 @@ function parseListing(lines, hasStatsBox) {
   const lastStatsLine = hasStatsBox ? lines.findLastIndex(hasStatLabel) : lines.length;
   const workHeaders = lines
     .slice(0, lastStatsLine)
-    .map((line) => ({ hasDate: TRAILING_LISTING_DATE.test(line), withoutDate: line.replace(TRAILING_LISTING_DATE, '') }))
-    .filter(({ withoutDate }) => LISTING_HEADER.test(withoutDate) && !LISTING_PAGE_HEADING.test(withoutDate));
+    .map((_line, lineNumber) => listingHeaderAt(lines, lineNumber))
+    .filter(Boolean);
 
   // The date sits on the same line as "Title by Author", so a dated line is the surest
   // header. A tag or summary line can also contain " by ".
   // Without a stats box an undated "by" line is too weak a clue: plenty of text has " by ".
   const workHeader = workHeaders.find(({ hasDate }) => hasDate) ?? (hasStatsBox ? workHeaders[0] : undefined);
-  if (!workHeader) return null;
+  return workHeader ? { title: workHeader.title, author: workHeader.author } : null;
+}
 
-  // ponytail: a title that wraps onto two lines keeps only its last line.
-  const [, titleAsRead, author] = workHeader.withoutDate.match(LISTING_HEADER);
-  return { title: titleAsRead.replace(RATING_SQUARES_AS_TEXT, ''), author };
+// The work header on this line as { title, author, hasDate }, or null when the line is not one.
+function listingHeaderAt(lines, lineNumber) {
+  const hasDate = TRAILING_LISTING_DATE.test(lines[lineNumber]);
+  const withoutDate = lines[lineNumber].replace(TRAILING_LISTING_DATE, '');
+  if (LISTING_PAGE_HEADING.test(withoutDate)) return null;
+
+  // Wrapped: the line above ends with the date and has no "by Author" of its own.
+  // ponytail: a first title line that itself has " by " in it ("Saved by Example 8 Dec 2026")
+  // is taken for the whole header. The positions of the words would tell the two apart.
+  const lineAbove = lines[lineNumber - 1] ?? '';
+  const lineAboveWithoutDate = lineAbove.replace(TRAILING_LISTING_DATE, '');
+  const titleStartsOnLineAbove = !hasDate && TRAILING_LISTING_DATE.test(lineAbove) && !LISTING_HEADER.test(lineAboveWithoutDate);
+  const byline = titleStartsOnLineAbove && withoutDate.match(WRAPPED_LISTING_BYLINE);
+  if (byline) {
+    const [, restOfTitle = '', author] = byline;
+    const titleParts = [withoutRatingSquares(lineAboveWithoutDate), withoutRatingSquares(restOfTitle)];
+    return { title: titleParts.filter(Boolean).join(' '), author, hasDate: true };
+  }
+
+  const header = withoutDate.match(LISTING_HEADER);
+  if (!header) return null;
+  const [, titleAsRead, author] = header;
+  return { title: withoutRatingSquares(titleAsRead) || titleAsRead, author, hasDate };
+}
+
+// The rating and warning squares left of the header read as junk words such as "EJ)", "="
+// or "p=" in front of the title. A junk word has a symbol in it and either no lowercase
+// letter or no two letters in a row. Real title words like "(Not)", "A" and "I'm" stay.
+function withoutRatingSquares(titlePart) {
+  const words = titlePart.split(/\s+/).filter(Boolean);
+  const isJunkOfRatingSquares = (word) => /[^\p{L}\p{N}'’]/u.test(word) && (!/\p{Ll}/u.test(word) || !HAS_A_WORD.test(word));
+  while (words.length && isJunkOfRatingSquares(words[0])) words.shift();
+  return words.join(' ');
 }
 
 function parseComment(lines, ocrText) {

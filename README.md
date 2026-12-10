@@ -109,7 +109,7 @@ After changing any file, click the reload button for the extension on the same p
 - **A digit `1` in the middle of an author name can be read as a letter `l`, and a `9` as a `g`.** Only look-alike letters at the end of a name or next to a digit are retried as digits. The title-only search covers the rest.
 - **Several underscores in a row in an author name** (`some___name`) come back as one when they are read as a space.
 - **A work page with no summary** shows story text right under the author. When the screenshot includes more than 4 lines after the stats box and no "Summary:", it gets no button.
-- **A listing title that wraps onto two lines** keeps only its last line.
+- **A listing header that wraps** is read when it wraps as on a phone: the title and the date on one line, "by Author" on the next. When that first line itself has " by " in it, it is taken for the whole header.
 - **Listing screenshots** were only tested with typed text, not with a real screenshot.
 - **Other pictures can still get a button** when they look like a work page: a centered title and name above a "Summary:" line, or two lines above a "Chapter 1" heading, such as a book's title page.
 - **A comment cut down to just the comment** gets no button, because nothing in it says AO3.

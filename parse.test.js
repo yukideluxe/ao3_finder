@@ -342,3 +342,35 @@ assert.equal(
   null,
   'the address bar is never the title: one line below it is not a title and an author',
 );
+
+// A listing on a phone: the header wraps, so the title keeps the date on its line and
+// "by Author" comes on the next, after junk from the rating squares. OCR as read from a
+// real screenshot, names made up.
+const listingWrappedOnPhone = `8:52 THR 48 1
+archiveofourown.org
+an example time (when it was fine) 8 Dec 2026
+= p= by sampleauthorname
+- Example Fandom (TV), Another Fandom |
+No Archive Warnings Apply, Person A/Person B
+An example summary that goes on by the sea.
+Language: English Words: 32,962 Chapters: 3/4`;
+assert.deepEqual(
+  parseAo3Screenshot(listingWrappedOnPhone),
+  { title: 'an example time (when it was fine)', author: 'sampleauthorname' },
+  'listing header wrapped on a phone: title from the dated line, author from the "by" line',
+);
+assert.deepEqual(
+  parseAo3Screenshot('a long example title that 8 Dec 2026\nwraps here by sampleauthor\nNo Archive Warnings Apply\nKudos: 1 Hits: 2'),
+  { title: 'a long example title that wraps here', author: 'sampleauthor' },
+  'wrapped listing header: the title goes on before "by" on the second line',
+);
+assert.deepEqual(
+  parseAo3Screenshot('Example Title 8 Dec 2026\nby sampleauthor\nNo Archive Warnings Apply, Person A/Person B'),
+  { title: 'Example Title', author: 'sampleauthor' },
+  'wrapped listing header cut above the stats, with "by Author" alone on its line',
+);
+assert.deepEqual(
+  parseAo3Screenshot('A Study in Examples by sampleauthor 8 Dec 2026\nNo Archive Warnings Apply\nKudos: 1 Hits: 2'),
+  { title: 'A Study in Examples', author: 'sampleauthor' },
+  'a title starting with a one-letter word keeps it',
+);
