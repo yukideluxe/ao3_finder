@@ -6,6 +6,10 @@ People share AO3 screenshots without a link. AO3 Finder reads the title and auth
 
 ![A post with an AO3 screenshot. A red button on the picture says "Find on AO3: An Example Story".](screenshot.png)
 
+**Get it:** [AO3 Finder in the Chrome Web Store](https://chromewebstore.google.com/detail/ao3-finder/dlegbkmioaghaenpdohdpbaeejedmmlm), for screenshots on Instagram and Threads.
+
+**On a phone:** [the AO3 Finder page](https://yukideluxe.github.io/ao3_finder/) reads screenshots you pick, on your device, and gives you the AO3 searches to try.
+
 Unofficial project. Not affiliated with AO3 or the Organization for Transformative Works.
 
 ## What it does
@@ -62,7 +66,9 @@ The AO3 part can also be one box inside a bigger picture, such as a collage or a
 
 ## Install
 
-There is no store version. You download the folder and load it yourself.
+**Chrome, and Chrome-based browsers:** install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/ao3-finder/dlegbkmioaghaenpdohdpbaeejedmmlm).
+
+**Firefox, or to run your own copy of the code:** download this folder and load it yourself, as below.
 
 **First, fetch the text reader** (needs [Node.js](https://nodejs.org)):
 
@@ -72,7 +78,7 @@ npm install
 
 This downloads Tesseract and copies the files the extension needs into `lib/`. Without this step the extension loads but never shows a button.
 
-**Chrome**
+**Chrome (from the folder)**
 
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode** (top right).
