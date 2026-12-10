@@ -43,7 +43,12 @@
     label.pick input { display: block; margin: 0.75rem auto 0; max-width: 100%; }
     label.pick.dragging-over { background: #fbeaea; border-style: solid; }
     .screenshot-result { display: grid; grid-template-columns: 5rem 1fr; gap: 0.75rem; margin-top: 1.5rem; }
-    .screenshot-result img { width: 5rem; border-radius: 0.5rem; border: 1px solid #ddd; }
+    .screenshot-result button { align-self: start; padding: 0; border: 0; border-radius: 0.5rem; background: none; cursor: zoom-in; }
+    .screenshot-result button:focus-visible { outline: 3px solid #222; outline-offset: 3px; }
+    .screenshot-result img { display: block; width: 100%; box-sizing: border-box; border-radius: 0.5rem; border: 1px solid #ddd; }
+    /* A zoomed picture takes the whole row, and what was read from it moves below. */
+    .screenshot-result button[aria-expanded="true"] { cursor: zoom-out; }
+    .screenshot-result button[aria-expanded="true"], .screenshot-result button[aria-expanded="true"] + div { grid-column: 1 / -1; }
     .screenshot-result p { margin: 0; }
     footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.85rem; color: #555; }
     footer a { color: #555; }
@@ -129,6 +134,15 @@
     window.addEventListener('dragover', (event) => event.preventDefault());
     window.addEventListener('drop', (event) => event.preventDefault());
 
+    // Escape shrinks the zoomed pictures. Listened for on the whole page, because Safari
+    // does not move the focus to a button that is clicked.
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      for (const zoomButton of screenshotResults.querySelectorAll('button[aria-expanded="true"]')) {
+        zoomButton.setAttribute('aria-expanded', 'false');
+      }
+    });
+
     async function readScreenshots(screenshots) {
       screenshotResults.replaceChildren();
       const resultBoxes = screenshots.map((screenshot, screenshotNumber) => {
@@ -137,13 +151,23 @@
         const thumbnail = document.createElement('img');
         thumbnail.src = URL.createObjectURL(screenshot);
         thumbnail.alt = `Screenshot ${screenshotNumber + 1} of ${screenshots.length}`;
+        // A button around the thumbnail: a tap, Enter or Space shows the picture bigger, and
+        // the same again shrinks it back. The CSS does the resizing from aria-expanded.
+        const zoomButton = document.createElement('button');
+        zoomButton.type = 'button';
+        zoomButton.setAttribute('aria-expanded', 'false');
+        zoomButton.append(thumbnail);
+        zoomButton.addEventListener('click', () => {
+          const isZoomed = zoomButton.getAttribute('aria-expanded') === 'true';
+          zoomButton.setAttribute('aria-expanded', String(!isZoomed));
+        });
         const readingStatus = document.createElement('p');
         readingStatus.setAttribute('role', 'status');
         readingStatus.textContent = 'Waiting…';
         const screenshotSearches = document.createElement('div');
         const details = document.createElement('div');
         details.append(readingStatus, screenshotSearches);
-        resultBox.append(thumbnail, details);
+        resultBox.append(zoomButton, details);
         screenshotResults.append(resultBox);
         return { screenshot, readingStatus, screenshotSearches };
       });
