@@ -147,9 +147,15 @@ async function findAo3BoxInPicture(imageBlob, words) {
   picture.close();
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
 
+  // The background is the most common color in the empty margin left of "Summary:". One
+  // pixel next to the word is not enough: a JPEG leaves gray smudges around letters.
+  const labelHeight = label.bbox.y1 - label.bbox.y0;
+  const marginLeft = Math.max(0, label.bbox.x0 - labelHeight);
+  const marginWidth = Math.max(1, label.bbox.x0 - marginLeft);
+  const background = mostCommonColor(context.getImageData(marginLeft, label.bbox.y0, marginWidth, labelHeight));
+
   // The row through the middle of "Summary:" is plain background on both sides of the word.
   const labelMiddle = Math.round((label.bbox.y0 + label.bbox.y1) / 2);
-  const background = colorAt(pixels, Math.max(0, label.bbox.x0 - EDGE_WIDTH), labelMiddle);
   const left = lastBackgroundPixel(pixels, background, label.bbox.x0 - EDGE_WIDTH, labelMiddle, -1, 0);
   const right = lastBackgroundPixel(pixels, background, label.bbox.x1 + EDGE_WIDTH, labelMiddle, 1, 0);
   const isNarrow = right - left < pixels.width * MAX_BOX_SHARE_OF_WIDTH;
