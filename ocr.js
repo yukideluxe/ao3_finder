@@ -30,6 +30,9 @@ const MIN_HEADER_BAND_HEIGHT = 20; // px; anything shorter cannot hold a title a
 // Tesseract misreads letters that are very tall: the big title "it)" alone on a line comes out
 // as "1t)". The title band is shrunk until its typical line is at most this tall.
 const MAX_HEADER_LINE_HEIGHT = 40; // px
+// How far a color is from the background (red + green + blue difference) to be drawn as
+// full black ink. AO3's dark theme shows the author in green about this far from its gray.
+const FULL_INK_COLOR_DIFFERENCE = 90;
 
 // A collage or a decorated card can hold an AO3 page as one box among pictures. Read as a
 // whole, Tesseract glues the AO3 lines to the junk it reads in the pictures beside them.
@@ -105,12 +108,23 @@ export async function readAo3Screenshot(imageBlob) {
   const band = new OffscreenCanvas(Math.round(picture.width * shrink), Math.round(bandHeight * shrink));
   band.getContext('2d').drawImage(picture, 0, bandTop, picture.width, bandHeight, 0, 0, band.width, band.height);
   picture.close(); // frees the decoded picture now instead of whenever the browser gets to it
-  const bandText = (await worker.recognize(await band.convertToBlob())).data.text;
-  const headerLines = bandText.split('\n').map((line) => line.trim()).filter(Boolean);
 
-  // Swap the header lines of the first read for the ones from the second read.
-  const textWithRereadHeader = [...lineTexts.slice(0, headerStart), ...headerLines, ...lineTexts.slice(headerEnd)].join('\n');
-  return workWithOtherGuesses(textWithRereadHeader) ?? workWithOtherGuesses(wholeImage.text);
+  // The work when the header lines of the first read are swapped for the band's lines.
+  const readWorkWithHeaderFromBand = async () => {
+    const bandText = (await worker.recognize(await band.convertToBlob())).data.text;
+    const headerLines = bandText.split('\n').map((line) => line.trim()).filter(Boolean);
+    return workWithOtherGuesses([...lineTexts.slice(0, headerStart), ...headerLines, ...lineTexts.slice(headerEnd)].join('\n'));
+  };
+  const workFromBand = await readWorkWithHeaderFromBand();
+  if (workFromBand) return workFromBand;
+
+  // Third read, only when the second found no title and author: the band again, redrawn so
+  // that text in a faint color shows (see redrawAsBlackInkOnWhite).
+  // ponytail: a faint author under a title of two or more lines is not caught: the second
+  // read succeeds with the title's last line as the author. Always redrawing would catch it,
+  // but borders and buttons then come out as black shapes and add junk to other titles.
+  redrawAsBlackInkOnWhite(band);
+  return (await readWorkWithHeaderFromBand()) ?? workWithOtherGuesses(wholeImage.text);
 }
 
 // The part of the picture holding the AO3 page, as a PNG blob, or null when the AO3 page fills
@@ -169,4 +183,40 @@ function lastBackgroundPixel(pixels, background, x, y, stepX, stepY) {
     y += stepY;
   }
   return lastOnBackground;
+}
+
+// Tesseract splits a picture into text and background by brightness. On an AO3 dark skin
+// the title is white and the author is a green link, about as bright as the gray behind it,
+// so the author counts as background and is not read. Here a pixel is ink by how far its
+// color is from the background color, whatever the colors are: every text color comes out
+// black on white.
+function redrawAsBlackInkOnWhite(canvas) {
+  const context = canvas.getContext('2d');
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  const background = mostCommonColor(pixels);
+  for (let start = 0; start < pixels.data.length; start += 4) {
+    const difference =
+      Math.abs(pixels.data[start] - background[0]) +
+      Math.abs(pixels.data[start + 1] - background[1]) +
+      Math.abs(pixels.data[start + 2] - background[2]);
+    const inkShare = Math.min(1, difference / FULL_INK_COLOR_DIFFERENCE);
+    const gray = Math.round(255 * (1 - inkShare));
+    pixels.data.set([gray, gray, gray, 255], start);
+  }
+  context.putImageData(pixels, 0, 0);
+}
+
+// The color most pixels have, as [red, green, blue]. Colors are counted in groups of 8
+// shades per channel, so the slight noise of a JPEG background still counts as one color.
+function mostCommonColor(pixels) {
+  const pixelCountByColorGroup = new Map();
+  let mostCommon = { count: 0, color: [255, 255, 255] };
+  for (let start = 0; start < pixels.data.length; start += 4) {
+    const [red, green, blue] = pixels.data.subarray(start, start + 3);
+    const colorGroup = ((red >> 3) << 10) | ((green >> 3) << 5) | (blue >> 3);
+    const count = (pixelCountByColorGroup.get(colorGroup) ?? 0) + 1;
+    pixelCountByColorGroup.set(colorGroup, count);
+    if (count > mostCommon.count) mostCommon = { count, color: [red, green, blue] };
+  }
+  return mostCommon.color;
 }
