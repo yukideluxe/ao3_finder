@@ -1,5 +1,7 @@
 // Watches images on the page. While an image is on screen and is an AO3 screenshot,
 // a "Find on AO3" badge sits on top of it. AO3 is contacted only when the badge is clicked.
+// Reading a screenshot takes a while, so once it looks like AO3 the image shows a
+// "Reading AO3 screenshot…" badge until the title is known.
 // The badge goes away when the image leaves the screen, is hidden or is deleted (for
 // example when an enlarged Threads image is closed).
 const MIN_SCREENSHOT_SIZE = 100; // px of the picture itself; skips small icons and emoji
@@ -11,7 +13,17 @@ const MAX_REMEMBERED_IMAGES = 2000; // oldest answers are forgotten beyond this
 // when it scrolls away and rebuild it when it scrolls back. So the answer is remembered
 // per image address, and reading the image happens once.
 const workLookupByImageUrl = new Map(); // image address -> Promise of { title, author } or null
-const badgeByImage = new WeakMap(); // <img> -> { badge, imageUrl } for the picture the badge belongs to
+// <img> -> { badge, imageUrl } for the picture the badge belongs to, plus `isStillReading`
+// while the badge is the "Reading AO3 screenshot…" one.
+const badgeByImage = new WeakMap();
+// Images the extension is reading right now: image address -> whether the first read
+// looked like AO3, which is when the "Reading…" badge shows.
+const looksLikeAo3ByImageUrlBeingRead = new Map();
+const BADGE_STYLE = {
+  position: 'absolute', zIndex: 2147483647, padding: '6px 10px', borderRadius: '6px', border: 'none',
+  background: '#990000', color: '#fff', font: 'bold 13px sans-serif', textAlign: 'left',
+  boxShadow: '0 2px 6px rgba(0,0,0,.4)', maxWidth: '300px',
+};
 const imagesOnScreen = new WeakSet();
 const ao3PageBySearchUrl = new Map(); // { workUrl } or { searchUrl }: what AO3 answered to a click, so a later click does not ask again
 
@@ -59,9 +71,11 @@ async function checkImage(image) {
   // The page swapped another picture into this <img>: its old badge no longer applies.
   const currentBadge = badgeByImage.get(image);
   if (currentBadge && currentBadge.imageUrl !== imageUrl) removeBadge(image);
-  if (currentBadge?.imageUrl === imageUrl) return;
+  if (currentBadge?.imageUrl === imageUrl && !currentBadge.isStillReading) return;
 
   if (!workLookupByImageUrl.has(imageUrl)) rememberLookup(imageUrl, askForWork(imageUrl));
+  // The image scrolled away and came back while its picture is still being read.
+  if (looksLikeAo3ByImageUrlBeingRead.get(imageUrl)) showReadingBadge(image, imageUrl);
   const work = await workLookupByImageUrl.get(imageUrl);
 
   // While waiting, the image may have left the screen or switched to another picture.
@@ -80,6 +94,7 @@ function rememberLookup(imageUrl, workLookup) {
 
 // { title, author } when the image is an AO3 screenshot, otherwise null.
 async function askForWork(imageUrl) {
+  looksLikeAo3ByImageUrlBeingRead.set(imageUrl, false);
   try {
     const reply = await chrome.runtime.sendMessage({ type: 'find-ao3-work', imageUrl });
     if (reply.failed) throw new Error('the image could not be read');
@@ -90,7 +105,36 @@ async function askForWork(imageUrl) {
     workLookupByImageUrl.delete(imageUrl);
     console.warn('[AO3 Finder] could not check image', imageUrl, error);
     return null;
+  } finally {
+    looksLikeAo3ByImageUrlBeingRead.delete(imageUrl);
+    // The reading is over. checkImage puts the real badge on the images that wait for this answer.
+    for (const image of document.images) {
+      const badge = badgeByImage.get(image);
+      if (badge?.isStillReading && badge.imageUrl === imageUrl) removeBadge(image);
+    }
   }
+}
+
+// The extension says the first read of this picture looks like AO3 (see `onLooksLikeAo3` in
+// ocr.js). The title needs more reads, so every image on screen showing that picture gets
+// the "Reading…" badge. askForWork removes it when the answer arrives.
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type !== 'looks-like-ao3') return;
+  if (!looksLikeAo3ByImageUrlBeingRead.has(message.imageUrl)) return; // the answer already arrived
+  looksLikeAo3ByImageUrlBeingRead.set(message.imageUrl, true);
+  for (const image of document.images) {
+    if (imagesOnScreen.has(image) && largestImageUrl(image) === message.imageUrl) showReadingBadge(image, message.imageUrl);
+  }
+});
+
+function showReadingBadge(image, imageUrl) {
+  if (badgeByImage.has(image)) return;
+  const readingBadge = document.createElement('div');
+  readingBadge.setAttribute('role', 'status'); // screen readers announce it
+  readingBadge.textContent = '⏳ Reading AO3 screenshot…';
+  Object.assign(readingBadge.style, BADGE_STYLE);
+  placeBadge(readingBadge, image);
+  badgeByImage.set(image, { badge: readingBadge, imageUrl, isStillReading: true });
 }
 
 // Feeds like Threads show a small thumbnail but list bigger copies in `srcset`
@@ -140,11 +184,7 @@ function addBadge(image, work) {
   };
   showOnBadge(ao3PageBySearchUrl.get(searchUrl)?.workUrl);
   badge.title = work.author ? `${work.title} by ${work.author}` : work.title;
-  Object.assign(badge.style, {
-    position: 'absolute', zIndex: 2147483647, padding: '6px 10px', borderRadius: '6px', border: 'none',
-    background: '#990000', color: '#fff', font: 'bold 13px sans-serif', textAlign: 'left', cursor: 'pointer',
-    boxShadow: '0 2px 6px rgba(0,0,0,.4)', maxWidth: '300px',
-  });
+  Object.assign(badge.style, BADGE_STYLE, { cursor: 'pointer' });
   // The first click asks AO3's search for the work and opens it, or opens the search page
   // when AO3 finds none or several. Later clicks open that same page without asking AO3 again.
   let isAskingAo3 = false;

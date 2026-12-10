@@ -54,7 +54,10 @@ function workWithOtherGuesses(ocrText) {
   return work ? { ...work, otherGuesses } : null;
 }
 
-export async function findAo3Work(imageUrl) {
+// `onLooksLikeAo3` is called, at most once, when the first read shows signs of an AO3 page
+// and more reads are needed to get the title and author. Those take a while, so the caller
+// can show that it is busy. It is not a promise: the answer can still be "not AO3".
+export async function findAo3Work(imageUrl, onLooksLikeAo3) {
   const imageAddress = URL.parse(imageUrl);
   if (!imageAddress || !/^https?:$/.test(imageAddress.protocol)) return null;
   // Reading an image means downloading it. AO3 must not be contacted before a click, so:
@@ -64,11 +67,11 @@ export async function findAo3Work(imageUrl) {
 
   const imageResponse = await fetch(imageUrl, { redirect: 'error' });
   if (!imageResponse.ok) throw new Error(`image download answered ${imageResponse.status}`);
-  return readAo3Screenshot(await imageResponse.blob());
+  return readAo3Screenshot(await imageResponse.blob(), onLooksLikeAo3);
 }
 
 // Same answer as findAo3Work, for a picture that is already on this device.
-export async function readAo3Screenshot(imageBlob) {
+export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
   const worker = await getOcrWorker();
   // A GIF is an animation or a sticker, not a screenshot. Tesseract would read its first
   // frame and warn about the rest.
@@ -82,7 +85,10 @@ export async function readAo3Screenshot(imageBlob) {
   const lineTexts = lines.map((line) => line.text);
 
   const box = await findAo3BoxInPicture(imageBlob, wholeImage.words);
-  if (box) return readAo3Screenshot(box);
+  if (box) {
+    onLooksLikeAo3();
+    return readAo3Screenshot(box); // without `onLooksLikeAo3`: it has been called
+  }
 
   const { headerStart, headerEnd, hasSummary } = findWorkHeader(lineTexts);
   const hasStatsAboveHeader = headerStart > 0;
@@ -91,6 +97,7 @@ export async function readAo3Screenshot(imageBlob) {
   // Without a stats box, "Summary:" under two lines of text is the only clue. Plenty of
   // other pictures have that too; AO3's centered title and author tell them apart.
   if (!hasStatsAboveHeader && !headerLooksCentered(lines, headerStart, headerEnd)) return null;
+  onLooksLikeAo3();
 
   // Second read: only the band that holds the title and author, between the stats box and
   // "Summary:". Read as part of the whole image, Tesseract sometimes skips a big title

@@ -7,9 +7,10 @@ const AO3_SEARCH_PAGE = 'https://archiveofourown.org/works/search?';
 const AO3_WORK_PAGE = 'https://archiveofourown.org/works/';
 const AO3_SEARCH_TIME_LIMIT = 8000; // ms; AO3 can be slow, and the button shouldn't hang
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type !== 'find-ao3-work') return;
-  readImage(message.imageUrl).then(
+  const askedBy = { tabId: sender.tab.id, frameId: sender.frameId };
+  readImage(message.imageUrl, askedBy).then(
     (work) => sendResponse({ work }),
     (error) => {
       console.warn('[AO3 Finder] could not read image', message.imageUrl, error);
@@ -23,12 +24,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 // so the reading is handed to a hidden "offscreen" page.
 // Firefox runs this file as a normal hidden page and has no offscreen pages, so the
 // reading happens right here.
-async function readImage(imageUrl) {
+async function readImage(imageUrl, askedBy) {
   if (chrome.offscreen) {
     await ensureOffscreenDocument();
     let reply;
     try {
-      reply = await chrome.runtime.sendMessage({ type: 'ocr-and-search', imageUrl });
+      reply = await chrome.runtime.sendMessage({ type: 'ocr-and-search', imageUrl, askedBy });
     } catch (error) {
       // Nobody answered: Chrome closed the offscreen page. Make the next image open a new one.
       offscreenDocumentReady = undefined;
@@ -38,8 +39,21 @@ async function readImage(imageUrl) {
     return reply.work;
   }
   const { findAo3Work } = await import('./ocr.js');
-  return findAo3Work(imageUrl);
+  return findAo3Work(imageUrl, () => tellPageItLooksLikeAo3(imageUrl, askedBy));
 }
+
+// Reading an AO3 screenshot takes several reads. After the first one the page that asked is
+// told, so it can show "Reading AO3 screenshot…" on the picture until the answer arrives.
+function tellPageItLooksLikeAo3(imageUrl, { tabId, frameId }) {
+  chrome.tabs.sendMessage(tabId, { type: 'looks-like-ao3', imageUrl }, { frameId }).catch(() => {}); // the tab was closed
+}
+
+// Chrome: the offscreen page does the reading and cannot message a tab, so it sends the
+// news here. `sender.tab` is set for messages from web pages' tabs, which have no say in this.
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message.type !== 'looks-like-ao3' || sender.tab) return;
+  tellPageItLooksLikeAo3(message.imageUrl, message.askedBy);
+});
 
 // One promise shared by every image request. Checking `hasDocument()` per request is not
 // enough: while the page is still loading it already "exists" but cannot receive messages yet,
