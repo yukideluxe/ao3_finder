@@ -56,6 +56,8 @@ const MAX_HEADER_LINES_WITHOUT_STATS = 7;
 // "1:14 AM" or "13:28": the clock in a phone's status bar. OCR often drops the colon of a
 // small clock ("114 AM"), so it is optional when AM or PM follows.
 const PHONE_CLOCK = /\b\d{1,2}:?\d{2} ?[AP]M\b|\b\d{1,2}:\d{2}\b/i;
+// The phone browser's address bar: "archiveofourown.org", with or without the rest of the address.
+const AO3_ADDRESS = /archiveofourown/i;
 
 // The title and author as read, or null when the image is not an AO3 screenshot.
 export function parseAo3Screenshot(ocrText) {
@@ -126,7 +128,7 @@ function parseListing(lines, hasStatsBox) {
 function parseComment(lines, ocrText) {
   // "someone on something, 2 hours ago" is common on other sites too. Only trust it with a
   // sign of AO3: the address bar, or the inbox's "Reply" and "Select" buttons.
-  const showsAo3Address = /archiveofourown/i.test(ocrText);
+  const showsAo3Address = AO3_ADDRESS.test(ocrText);
   const showsInboxButtons = lines.some((line) => line.includes('Reply') && line.includes('Select'));
   if (!showsAo3Address && !showsInboxButtons) return null;
 
@@ -213,12 +215,18 @@ function parseWorkPage(lines, hasStatsBox) {
   let headerEnd = lineAfterHeader;
   while (!hasSummary && headerEnd > lineAfterStats && !HAS_A_WORD.test(lines[headerEnd - 1])) headerEnd--;
 
-  // With no stats line above it the header starts at the top of the picture, the phone's
-  // status bar included: its clock and battery read as a line like "all 1:14 AM 64%".
-  // Only skipped when a title line and the author are left: a work can be titled "3:15 AM".
-  const firstLineIsStatusBar = lineAfterStats === 0 && PHONE_CLOCK.test(lines[0]);
-  const linesBelowFirstLine = headerEnd - 1;
-  const headerStart = firstLineIsStatusBar && linesBelowFirstLine >= 2 ? 1 : lineAfterStats;
+  // With no stats line above it the header starts at the top of the picture, the top of the
+  // phone's screen included. Two things there are not title:
+  //   - the browser's address bar and all above it: "09:50", "◀ Threads", "archiveofourown.org",
+  //   - else the status bar: its clock and battery read as a line like "all 1:14 AM 64%".
+  //     Only skipped when a title line and the author are left: a work can be titled "3:15 AM".
+  let headerStart = lineAfterStats;
+  if (lineAfterStats === 0) {
+    const addressBarLine = lines.slice(0, headerEnd).findLastIndex((line) => AO3_ADDRESS.test(line));
+    const linesBelowFirstLine = headerEnd - 1;
+    if (addressBarLine !== -1) headerStart = addressBarLine + 1;
+    else if (PHONE_CLOCK.test(lines[0]) && linesBelowFirstLine >= 2) headerStart = 1;
+  }
 
   const headerLineCount = headerEnd - headerStart;
   const titleLines = lines.slice(headerStart, headerEnd - 1);

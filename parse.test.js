@@ -324,3 +324,21 @@ assert.equal(
   null,
   'without a stats box, an undated "by" line is not taken for a listing header',
 );
+
+// A phone browser's screen top above the title: clock, the link back to the app the reader
+// came from, and the address bar. OCR as read from a real screenshot, names made up.
+assert.deepEqual(
+  parseAo3Screenshot('09:50 all T @&\n4 Threads\narchiveofourown.org\nExample Holiday,\nPlease Do Call\nsampleauthor\nSummary:\nx'),
+  { title: 'Example Holiday, Please Do Call', author: 'sampleauthor' },
+  'the address bar and the lines above it are not title',
+);
+assert.deepEqual(
+  parseAo3Screenshot('ERY wl TH\n< Threads\narchiveofourown.org\nExample Holiday\nsampleauthor\nSummary:\nx'),
+  { title: 'Example Holiday', author: 'sampleauthor' },
+  'the address bar marks the top of the screen even when the clock is misread',
+);
+assert.equal(
+  parseAo3Screenshot('archiveofourown.org\nsampleauthor\nSummary:\nx'),
+  null,
+  'the address bar is never the title: one line below it is not a title and an author',
+);
