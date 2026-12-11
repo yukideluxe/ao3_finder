@@ -39,7 +39,9 @@ const FULL_INK_COLOR_DIFFERENCE = 90;
 // The AO3 box has one plain background, so starting next to "Summary:" and walking out until
 // the color changes finds the box.
 const SUMMARY_LABEL_WORD = /^(Summary|Notes):$/;
-const MIN_LABEL_CONFIDENCE = 80;
+// AO3 draws a line under "Summary:", and a grainy collage adds noise: Tesseract was 69%
+// sure of the word there, and over 80% in clean pictures.
+const MIN_LABEL_CONFIDENCE = 60;
 const MAX_COLOR_DIFFERENCE = 60; // red + green + blue difference that still counts as background
 const EDGE_WIDTH = 3; // px of another color in a row: the box ends there. Fewer is a speck.
 // A normal screenshot's page fills the picture's width, or reaches at least one side (a
