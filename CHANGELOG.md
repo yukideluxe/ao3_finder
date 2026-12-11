@@ -2,6 +2,10 @@
 
 What changed in each version of AO3 Finder. The version is the one shown in the Chrome Web Store and in `manifest.json`.
 
+## Not released yet
+
+- **A license.** AO3 Finder is now licensed under the GNU General Public License, version 3 or later. Before, it had no license, which meant nobody was allowed to reuse the code. The license text ships in the store package from the next version on.
+
 ## 1.3 (2026-12-11)
 
 - **A lock before the title.** AO3 shows a blue lock before the title of a work that only logged-in users can read. The lock was read as a letter, so the title came out as "a Example Title" and the first search found nothing. The lock is now left out of the title.

@@ -174,11 +174,21 @@ Build the zip for the Chrome Web Store:
 npm run pack:chrome
 ```
 
-This writes `dist/ao3-finder-chrome-<version>.zip` with only the files the extension loads, Tesseract's licence texts, and a manifest without the Firefox-only keys. The privacy policy the store asks for is [PRIVACY.md](PRIVACY.md).
+This writes `dist/ao3-finder-chrome-<version>.zip` with only the files the extension loads, this project's license and Tesseract's licence texts, and a manifest without the Firefox-only keys. The privacy policy the store asks for is [PRIVACY.md](PRIVACY.md).
 
 ## Credits
 
 - Text reading by [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 and tesseract.js-core 7.0.0, with English data from `@tesseract.js-data/eng`. All Apache-2.0 licensed and downloaded by `npm install`.
 - "Archive of Our Own" and "AO3" belong to the Organization for Transformative Works. The icon uses plain "AO3" lettering, not the official logo.
 
-This project has no license file yet.
+## License
+
+Copyright (C) 2026 Julia López
+
+AO3 Finder is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+AO3 Finder is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full text is in [LICENSE](LICENSE). In short: you may use, copy and change AO3 Finder, and if you hand out a changed copy you must share its source under the same license.
+
+Tesseract keeps its own license, Apache-2.0, which the GPL version 3 allows alongside it. Its license texts are copied into `lib/` and into the store package.

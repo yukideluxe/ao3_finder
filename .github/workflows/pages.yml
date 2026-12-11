@@ -27,7 +27,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Collect only the files the page needs
-        run: mkdir _site && cp -r index.html parse.js ocr.js icons lib _site/
+        run: mkdir _site && cp -r index.html parse.js ocr.js icons lib LICENSE _site/
       - uses: actions/upload-pages-artifact@v5
 
   # A separate job, as in GitHub's own example: by the time it starts, the upload above is
