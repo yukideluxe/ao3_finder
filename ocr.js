@@ -2,7 +2,7 @@
 // `author` is null when the screenshot does not show it.
 // Loaded by offscreen.js in Chrome, by background.js in Firefox, and by index.html (the phone
 // page). All of them load lib/tesseract.min.js first, which defines the global `Tesseract`.
-import { worksToSearchFor, findWorkHeader, headerLooksCentered } from './parse.js';
+import { worksToSearchFor, findWorkHeader, headerLooksCentered, countLinesFarAboveTitle } from './parse.js';
 
 // lib/ is filled by `npm install` (see copy-ocr-files.js) with Tesseract and its English data.
 // One OCR worker, reused for every image. Tesseract queues jobs, so images are read one at a time.
@@ -104,20 +104,23 @@ export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
   if (!hasStatsAboveHeader && !hasSummary) return workWithOtherGuesses(wholeImage.text);
   // Without a stats box, "Summary:" under two lines of text is the only clue. Plenty of
   // other pictures have that too; AO3's centered title and author tell them apart.
-  if (!hasStatsAboveHeader && !headerLooksCentered(lines, headerStart, headerEnd)) return null;
+  // Without a stats box the header starts at the top of the picture, so a phone's status
+  // bar would be its first line. The title starts below it.
+  const titleStart = hasStatsAboveHeader ? headerStart : countLinesFarAboveTitle(lines, headerStart, headerEnd);
+  if (!hasStatsAboveHeader && !headerLooksCentered(lines, titleStart, headerEnd)) return null;
   onLooksLikeAo3();
 
   // Second read: only the band that holds the title and author, between the stats box and
   // "Summary:". Read as part of the whole image, Tesseract sometimes skips a big title
   // line; read on its own, it gets it.
   const picture = await createImageBitmap(imageBlob);
-  const bandTop = lines[headerStart - 1]?.bottom ?? 0;
+  const bandTop = lines[titleStart - 1]?.bottom ?? 0;
   const bandBottom = lines[headerEnd]?.top ?? picture.height;
   const bandHeight = bandBottom - bandTop;
   if (bandHeight < MIN_HEADER_BAND_HEIGHT) return workWithOtherGuesses(wholeImage.text);
 
   // The median, because a line the first read glued to a speck nearby looks far taller.
-  const headerLineHeights = lines.slice(headerStart, headerEnd).map((line) => line.bottom - line.top).sort((a, b) => a - b);
+  const headerLineHeights = lines.slice(titleStart, headerEnd).map((line) => line.bottom - line.top).sort((a, b) => a - b);
   const typicalLineHeight = headerLineHeights[Math.floor(headerLineHeights.length / 2)];
   const shrink = typicalLineHeight ? Math.min(1, MAX_HEADER_LINE_HEIGHT / typicalLineHeight) : 1;
   const band = new OffscreenCanvas(Math.round(picture.width * shrink), Math.round(bandHeight * shrink));

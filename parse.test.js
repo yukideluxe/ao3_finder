@@ -1,7 +1,7 @@
 // Every work, author and character below is made up. The line breaks and stats layout
 // copy what the OCR produces for real AO3 screenshots.
 import assert from 'node:assert/strict';
-import { parseAo3Screenshot, headerLooksCentered, authorWithLookAlikeDigits, worksToSearchFor } from './parse.js';
+import { parseAo3Screenshot, headerLooksCentered, countLinesFarAboveTitle, authorWithLookAlikeDigits, worksToSearchFor } from './parse.js';
 import { lineTextWithoutLockIcon } from './ocr.js';
 
 const workPage = `Stats:
@@ -395,3 +395,19 @@ function titleLineStartingWith(firstWordColor) {
 }
 assert.equal(titleLineStartingWith([20, 10, 190]), 'Example Title', 'a blue lock read as "a" is dropped from the title');
 assert.equal(titleLineStartingWith([42, 42, 42]), 'a Example Title', 'a real "a" in the color of the other words stays');
+
+// A phone's status bar far above the title, with made-up line positions. Its clock, "7:28",
+// is misread here as it was over a blurred page, so its text does not give it away.
+const statusBarThenHeader = [
+  { text: '417:28 oF', left: 60, top: 35, bottom: 70 },
+  { text: 'Example Title', left: 120, top: 170, bottom: 215 },
+  { text: 'sampleauthor', left: 170, top: 235, bottom: 262 },
+];
+assert.equal(countLinesFarAboveTitle(statusBarThenHeader, 0, 3), 1, 'a line far above the title and author is left out');
+assert.equal(countLinesFarAboveTitle(statusBarThenHeader, 0, 2), 0, 'with only two lines, both stay: they can be a title and an author');
+const titleOnTwoLinesThenAuthor = [
+  { text: 'An Example Title', left: 120, top: 170, bottom: 215 },
+  { text: 'That Wraps', left: 150, top: 225, bottom: 270 },
+  { text: 'sampleauthor', left: 170, top: 290, bottom: 317 },
+];
+assert.equal(countLinesFarAboveTitle(titleOnTwoLinesThenAuthor, 0, 3), 0, 'the lines of a wrapped title are close together and all stay');

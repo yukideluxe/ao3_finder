@@ -214,6 +214,30 @@ export function headerLooksCentered(positionedLines, headerStart, headerEnd) {
   return headerLines.some((headerLine) => headerLine.left - labelLine.left > labelHeight);
 }
 
+// A full phone screenshot shows the phone's status bar above the title: the clock, the
+// signal and the battery. Its text cannot be trusted to look like a clock: over a blurred
+// page, "7:28" was read as "417:28" and as "41728". Its place can: it sits far above the
+// title, while AO3 puts a title's lines, and the author under them, close together.
+// Returns how many lines at the top of the header are that far above the next line: more
+// than the height of the taller of the two.
+//
+// `positionedLines` are OCR lines as { text, left, top, bottom } in pixels.
+// ponytail: a status bar is only told from the title when two lines stay below it. With the
+// author cut off or not read, the clock pattern in parseWorkPage is the only check.
+export function countLinesFarAboveTitle(positionedLines, headerStart, headerEnd) {
+  const headerLines = positionedLines.slice(headerStart, headerEnd);
+  let linesFarAbove = 0;
+  while (headerLines.length - linesFarAbove > 2) {
+    const line = headerLines[linesFarAbove];
+    const lineBelow = headerLines[linesFarAbove + 1];
+    const gap = lineBelow.top - line.bottom;
+    const tallerLineHeight = Math.max(line.bottom - line.top, lineBelow.bottom - lineBelow.top);
+    if (gap <= tallerLineHeight) break;
+    linesFarAbove++;
+  }
+  return linesFarAbove;
+}
+
 // An AO3 user name has only letters, digits and underscores, so a space in one is an
 // underscore OCR missed: a thin underscore reads as "sample author" or "sample_ author".
 // Spaces stay in "Pen Name (user_name)" and "first_author, second_author": a pen name can
