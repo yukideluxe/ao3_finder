@@ -1,8 +1,12 @@
 # AO3 Finder privacy policy
 
-Last updated: 8 December 2026
+Last updated: 11 December 2026
 
-AO3 Finder does not collect, store, sell or share any personal data. It has no accounts, no analytics and no servers of its own.
+AO3 Finder does not collect, store, sell or share any personal data. It has no accounts and no servers of its own. The extension has no analytics. The Chrome Web Store, run by Google, keeps its own statistics, such as how many people installed or removed the extension, and shows the developer totals only. That is covered by [Google's privacy policy](https://policies.google.com/privacy), not by AO3 Finder.
+
+## The AO3 Finder web page
+
+The web page at https://yukideluxe.github.io/ao3_finder/ counts visits with [GoatCounter](https://www.goatcounter.com). GoatCounter sets no cookies and stores no personal data. It records which page was opened, the site you came from, your browser, screen size and country. It does not see your screenshots: those are read on your device and never uploaded.
 
 ## What the extension does with data
 
