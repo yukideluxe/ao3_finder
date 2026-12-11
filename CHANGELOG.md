@@ -2,6 +2,24 @@
 
 What changed in each version of AO3 Finder. The version is the one shown in the Chrome Web Store and in `manifest.json`.
 
+## 1.2 (2026-12-11)
+
+### New in the extension
+
+- **"Reading AO3 screenshot…" while you wait.** Working out the title and author takes a few seconds. As soon as a picture looks like an AO3 screenshot, it now shows `⏳ Reading AO3 screenshot…` until the "Find on AO3" button is ready. Before, the picture showed nothing during that time.
+- **A small window behind the toolbar icon.** Clicking the AO3 Finder icon in the browser's toolbar did nothing. It now opens a small window with a link to [the AO3 Finder page](https://yukideluxe.github.io/ao3_finder/), which reads screenshots saved on your computer, several at once.
+
+### The extension reads more kinds of pictures
+
+- **Authors shown in a faint color.** On AO3's dark skins the author can be a dim green link on dark gray, and it was not read, so the picture got no button. It now gets one.
+- **Grainy collages.** In a collage with film grain over it, the extension was not sure enough that it saw the word "Summary:", so it did not look for the AO3 box and the picture got no button. It now accepts the word when Tesseract is 60% sure of it, down from 80%.
+- **Plain JPEG screenshots.** JPEG pictures have a gray smudge around letters. That smudge next to "Summary:" made the extension cut the picture down to that one word, so nothing was found. The whole header is now read.
+- **Phone search results whose header wraps.** On a narrow phone, a search result shows the title and date on one line and "by Author" on the next. The title was read as junk such as "p=". Both lines are now read as one header.
+
+### The extension reads titles and authors more accurately
+
+- **A phone address bar above the title.** A full phone screenshot shows the clock and "archiveofourown.org" above the title, and those ended up in the title. The title now starts below the address bar.
+
 ## 1.1 (2026-12-10)
 
 ### The extension reads more kinds of pictures
