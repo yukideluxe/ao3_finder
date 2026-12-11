@@ -78,6 +78,15 @@ export async function findAo3Work(imageUrl, onLooksLikeAo3) {
   return readAo3Screenshot(await imageResponse.blob(), onLooksLikeAo3);
 }
 
+// What Tesseract reads in a picture: the whole `text`, and its `lines`, each with its text,
+// its box in pixels and its words. Tesseract only returns lines when asked for `blocks`,
+// and then nests them: blocks hold paragraphs, paragraphs hold lines.
+async function readTextLines(worker, imageBlob) {
+  const { text, blocks } = (await worker.recognize(imageBlob, {}, { blocks: true })).data;
+  const lines = (blocks ?? []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines));
+  return { text, lines };
+}
+
 // Same answer as findAo3Work, for a picture that is already on this device.
 export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
   const worker = await getOcrWorker();
@@ -86,13 +95,13 @@ export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
   if (imageBlob.type === 'image/gif') return null;
 
   // First read: the whole image.
-  const wholeImage = (await worker.recognize(imageBlob)).data;
+  const wholeImage = await readTextLines(worker, imageBlob);
   const lines = wholeImage.lines
     .map((line) => ({ text: line.text.trim(), left: line.bbox.x0, top: line.bbox.y0, bottom: line.bbox.y1 }))
     .filter((line) => line.text);
   const lineTexts = lines.map((line) => line.text);
 
-  const box = await findAo3BoxInPicture(imageBlob, wholeImage.words);
+  const box = await findAo3BoxInPicture(imageBlob, wholeImage.lines.flatMap((line) => line.words));
   if (box) {
     onLooksLikeAo3();
     return readAo3Screenshot(box); // without `onLooksLikeAo3`: it has been called
@@ -132,7 +141,7 @@ export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
 
   // The work when the header lines of the first read are swapped for the band's lines.
   const readWorkWithHeaderFromBand = async () => {
-    const bandLines = (await worker.recognize(await band.convertToBlob())).data.lines;
+    const bandLines = (await readTextLines(worker, await band.convertToBlob())).lines;
     const headerLines = bandLines.map((line) => lineTextWithoutLockIcon(line, bandColors).trim()).filter(Boolean);
     return workWithOtherGuesses([...lineTexts.slice(0, headerStart), ...headerLines, ...lineTexts.slice(headerEnd)].join('\n'));
   };

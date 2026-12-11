@@ -178,7 +178,7 @@ This writes `dist/ao3-finder-chrome-<version>.zip` with only the files the exten
 
 ## Credits
 
-- Text reading by [Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 and tesseract.js-core 5.1.1, with English data from `@tesseract.js-data/eng`. All Apache-2.0 licensed and downloaded by `npm install`.
+- Text reading by [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 and tesseract.js-core 7.0.0, with English data from `@tesseract.js-data/eng`. All Apache-2.0 licensed and downloaded by `npm install`.
 - "Archive of Our Own" and "AO3" belong to the Organization for Transformative Works. The icon uses plain "AO3" lettering, not the official logo.
 
 This project has no license file yet.

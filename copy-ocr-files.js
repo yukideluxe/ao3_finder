@@ -9,6 +9,7 @@ const ocrFiles = [
   'node_modules/tesseract.js/dist/worker.min.js', // the Web Worker that Tesseract starts
   'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js', // the OCR engine
   'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js', // the same engine, faster on newer processors
+  'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js', // faster again, on the newest browsers
   'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', // what English letters look like
 ];
 
