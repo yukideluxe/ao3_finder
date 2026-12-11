@@ -73,7 +73,7 @@ async function checkImage(image) {
   if (currentBadge && currentBadge.imageUrl !== imageUrl) removeBadge(image);
   if (currentBadge?.imageUrl === imageUrl && !currentBadge.isStillReading) return;
 
-  if (!workLookupByImageUrl.has(imageUrl)) rememberLookup(imageUrl, askForWork(imageUrl));
+  if (!workLookupByImageUrl.has(imageUrl)) rememberLookup(imageUrl, askForWorkInTurn(imageUrl));
   // The image scrolled away and came back while its picture is still being read.
   if (looksLikeAo3ByImageUrlBeingRead.get(imageUrl)) showReadingBadge(image, imageUrl);
   const work = await workLookupByImageUrl.get(imageUrl);
@@ -90,6 +90,28 @@ function rememberLookup(imageUrl, workLookup) {
   if (workLookupByImageUrl.size > MAX_REMEMBERED_IMAGES) {
     workLookupByImageUrl.delete(workLookupByImageUrl.keys().next().value);
   }
+}
+
+// Reading a picture takes seconds, and the reader takes one picture at a time. So pictures
+// wait in line here, and a picture is only read if it is still on screen when its turn
+// comes. After a fast scroll, the pictures left behind are skipped and the one being looked
+// at is read next. A skipped picture is read when it comes back on screen.
+// ponytail: the picture being read when the scroll happens is still read to the end, and
+// every tab and frame has its own line. Cancelling a read would fix the first.
+let pictureAheadInLine = Promise.resolve();
+
+function askForWorkInTurn(imageUrl) {
+  const workLookup = pictureAheadInLine.then(() => {
+    if (isShownOnScreen(imageUrl)) return askForWork(imageUrl);
+    workLookupByImageUrl.delete(imageUrl); // not read, so not remembered as "not AO3"
+    return null;
+  });
+  pictureAheadInLine = workLookup.catch(() => {}); // a failure must not stop the line
+  return workLookup;
+}
+
+function isShownOnScreen(imageUrl) {
+  return [...document.images].some((image) => imagesOnScreen.has(image) && largestImageUrl(image) === imageUrl);
 }
 
 // { title, author } when the image is an AO3 screenshot, otherwise null.

@@ -15,7 +15,7 @@ Unofficial project. Not affiliated with AO3 or the Organization for Transformati
 ## What it does
 
 1. You scroll past an image on a supported site.
-2. The extension reads the text in the image, on your computer. Reading the title and author takes a few seconds, so once the image looks like an AO3 screenshot it shows `⏳ Reading AO3 screenshot…` until they are known.
+2. The extension reads the text in the image, on your computer. Images are read one at a time. An image that left the screen before its turn is skipped, so after a fast scroll the image you stopped on is read next; a skipped image is read when it comes back on screen. Reading the title and author takes a few seconds, so once the image looks like an AO3 screenshot it shows `⏳ Reading AO3 screenshot…` until they are known.
 3. If the image is an AO3 screenshot, a red button appears on its top-left corner: `🔎 Find on AO3: <title>`.
 4. You click the button. Only now does the extension ask AO3's search for that title and author.
    - **One work found:** the work opens in a new tab. The button turns into `📖 <title> on AO3`, a direct link.
