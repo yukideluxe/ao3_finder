@@ -4,7 +4,7 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-const extensionFiles = ['background.js', 'content.js', 'ocr.js', 'parse.js', 'offscreen.html', 'offscreen.js', 'icons', 'lib'];
+const extensionFiles = ['background.js', 'content.js', 'ocr.js', 'parse.js', 'offscreen.html', 'offscreen.js', 'popup.html', 'icons', 'lib'];
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/chrome', { recursive: true });

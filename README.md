@@ -30,6 +30,8 @@ Unofficial project. Not affiliated with AO3 or the Organization for Transformati
      If none finds anything, the first search page opens.
    - **Clicking the same button again** opens the same page without asking AO3 again.
 
+**Screenshots saved on your computer:** click the AO3 Finder icon in the browser's toolbar. A small window opens with a link to [the AO3 Finder page](https://yukideluxe.github.io/ao3_finder/), which reads several screenshots at once.
+
 ## Where it runs
 
 **Browsers**
@@ -131,6 +133,7 @@ When something fails, the browser console shows a message starting with `[AO3 Fi
 | `background.js` | Gets each image read, and on click asks AO3 and opens the tab. |
 | `ocr.js` | Downloads an image and reads its text with Tesseract. |
 | `offscreen.html`, `offscreen.js` | Chrome only. A hidden page that runs `ocr.js`. |
+| `popup.html` | The small window behind the toolbar icon. It links to the AO3 Finder page. |
 | `parse.js` | Decides from the text whether the image is an AO3 screenshot, and picks out the title and author. |
 | `index.html` | A web page, not part of the extension, published to GitHub Pages by `.github/workflows/pages.yml`. Pick one or more screenshots and it reads them on the device with `ocr.js`, then lists AO3 searches to try for each. It also takes text already read, as `?text=<the text>`, for an iPhone Shortcut. |
 | `parse.test.js` | Tests for `parse.js`. The works and authors in it are made up; the layout copies real screenshots. |
