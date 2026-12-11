@@ -2,6 +2,7 @@
 // copy what the OCR produces for real AO3 screenshots.
 import assert from 'node:assert/strict';
 import { parseAo3Screenshot, headerLooksCentered, authorWithLookAlikeDigits, worksToSearchFor } from './parse.js';
+import { lineTextWithoutLockIcon } from './ocr.js';
 
 const workPage = `Stats:
 Published: 2025-03-14 Words: 12,480 Chapters:
@@ -374,3 +375,23 @@ assert.deepEqual(
   { title: 'A Study in Examples', author: 'sampleauthor' },
   'a title starting with a one-letter word keeps it',
 );
+
+// The lock icon in front of a title (ocr.js), on a made-up picture 30 pixels wide and 10 tall:
+// the first word's box is filled with the lock's blue, or with the gray of the other words.
+function titleLineStartingWith(firstWordColor) {
+  const gray = [42, 42, 42];
+  const colors = { width: 30, data: new Uint8ClampedArray(30 * 10 * 4).fill(255) };
+  const words = [
+    { text: 'a', color: firstWordColor, bbox: { x0: 0, y0: 0, x1: 8, y1: 10 } },
+    { text: 'Example', color: gray, bbox: { x0: 10, y0: 0, x1: 20, y1: 10 } },
+    { text: 'Title', color: gray, bbox: { x0: 22, y0: 0, x1: 30, y1: 10 } },
+  ];
+  for (const word of words) {
+    for (let y = word.bbox.y0; y < word.bbox.y1; y++) {
+      for (let x = word.bbox.x0; x < word.bbox.x1; x++) colors.data.set(word.color, (y * colors.width + x) * 4);
+    }
+  }
+  return lineTextWithoutLockIcon({ text: 'a Example Title\n', words }, colors).trim();
+}
+assert.equal(titleLineStartingWith([20, 10, 190]), 'Example Title', 'a blue lock read as "a" is dropped from the title');
+assert.equal(titleLineStartingWith([42, 42, 42]), 'a Example Title', 'a real "a" in the color of the other words stays');

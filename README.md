@@ -116,6 +116,7 @@ After changing any file, click the reload button for the extension on the same p
 - **Other pictures can still get a button** when they look like a work page: a centered title and name above a "Summary:" line, or two lines above a "Chapter 1" heading, such as a book's title page.
 - **A comment cut down to just the comment** gets no button, because nothing in it says AO3.
 - **A work whose title is "Chapter 1: something"** is taken for a chapter heading when the stats box is cut off.
+- **The blue lock before a restricted work's title** is left out of the title on a work page. Next to a search result's title it is still read as a letter.
 - **Full phone screenshots cut above the title** show the top of the phone's screen above the title. The address bar and everything above it are left out when the address reads as `archiveofourown.org`. Without an address bar, the line with the phone's clock is left out only when the clock is read as a time, such as `1:14 AM` or `13:28`.
 - **Images inside embedded frames** are skipped.
 - **English only.** The text reader ships with English data.

@@ -49,6 +49,12 @@ const EDGE_WIDTH = 3; // px of another color in a row: the box ends there. Fewer
 const MAX_BOX_SHARE_OF_WIDTH = 0.75;
 const MIN_SIDE_GAP_SHARE = 0.03;
 
+// AO3 shows a blue lock before the title of a work that only logged-in users can read.
+// Tesseract reads the lock as a letter: "a Example Title". The lock is a solid blue shape,
+// so most of its box is blue (75% in a real screenshot); the strokes of a letter fill less.
+const MIN_LOCK_BLUE_MARGIN = 60; // how much more blue than red or green a lock pixel has
+const MIN_LOCK_BLUE_SHARE = 0.5;
+
 // The work as read, plus the other guesses to search for when AO3 does not find it
 // (see worksToSearchFor). Null when the text is not an AO3 screenshot.
 function workWithOtherGuesses(ocrText) {
@@ -118,10 +124,13 @@ export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
   band.getContext('2d').drawImage(picture, 0, bandTop, picture.width, bandHeight, 0, 0, band.width, band.height);
   picture.close(); // frees the decoded picture now instead of whenever the browser gets to it
 
+  // The band's colors as they are now: the third read below redraws the band in black and white.
+  const bandColors = band.getContext('2d').getImageData(0, 0, band.width, band.height);
+
   // The work when the header lines of the first read are swapped for the band's lines.
   const readWorkWithHeaderFromBand = async () => {
-    const bandText = (await worker.recognize(await band.convertToBlob())).data.text;
-    const headerLines = bandText.split('\n').map((line) => line.trim()).filter(Boolean);
+    const bandLines = (await worker.recognize(await band.convertToBlob())).data.lines;
+    const headerLines = bandLines.map((line) => lineTextWithoutLockIcon(line, bandColors).trim()).filter(Boolean);
     return workWithOtherGuesses([...lineTexts.slice(0, headerStart), ...headerLines, ...lineTexts.slice(headerEnd)].join('\n'));
   };
   const workFromBand = await readWorkWithHeaderFromBand();
@@ -134,6 +143,28 @@ export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
   // but borders and buttons then come out as black shapes and add junk to other titles.
   redrawAsBlackInkOnWhite(band);
   return (await readWorkWithHeaderFromBand()) ?? workWithOtherGuesses(wholeImage.text);
+}
+
+// The line's text without the lock icon in front of it. The line starts with the lock when
+// its first word is a solid blue shape and its second word is not blue.
+// ponytail: only the title band is checked. A lock next to a search result's title, or in a
+// picture whose header is not read a second time, is still read as a letter.
+export function lineTextWithoutLockIcon(line, colors) {
+  const [firstWord, secondWord] = line.words;
+  const startsWithLockIcon = secondWord && lockBlueShare(colors, firstWord.bbox) >= MIN_LOCK_BLUE_SHARE && lockBlueShare(colors, secondWord.bbox) === 0;
+  return startsWithLockIcon ? line.words.slice(1).map((word) => word.text).join(' ') : line.text;
+}
+
+// How much of a word's box, from 0 to 1, has the blue of AO3's lock icon.
+function lockBlueShare(colors, wordBox) {
+  let bluePixelCount = 0;
+  for (let y = wordBox.y0; y < wordBox.y1; y++) {
+    for (let x = wordBox.x0; x < wordBox.x1; x++) {
+      const [red, green, blue] = colorAt(colors, x, y);
+      if (blue - Math.max(red, green) >= MIN_LOCK_BLUE_MARGIN) bluePixelCount++;
+    }
+  }
+  return bluePixelCount / ((wordBox.x1 - wordBox.x0) * (wordBox.y1 - wordBox.y0));
 }
 
 // The part of the picture holding the AO3 page, as a PNG blob, or null when the AO3 page fills

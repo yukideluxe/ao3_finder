@@ -2,6 +2,10 @@
 
 What changed in each version of AO3 Finder. The version is the one shown in the Chrome Web Store and in `manifest.json`.
 
+## Not released yet
+
+- **A lock before the title.** AO3 shows a blue lock before the title of a work that only logged-in users can read. The lock was read as a letter, so the title came out as "a Example Title" and the first search found nothing. The lock is now left out of the title.
+
 ## 1.2 (2026-12-11)
 
 ### New in the extension
