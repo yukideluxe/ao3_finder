@@ -1,7 +1,7 @@
 // Every work, author and character below is made up. The line breaks and stats layout
 // copy what the OCR produces for real AO3 screenshots.
 import assert from 'node:assert/strict';
-import { parseAo3Screenshot, headerLooksCentered, countLinesFarAboveTitle, countWordsNotShared, findGapBetweenTextLines, authorWithLookAlikeDigits, worksToSearchFor } from './parse.js';
+import { parseAo3Screenshot, headerLooksCentered, countLinesFarAboveTitle, countWordsNotShared, findGapBetweenTextLines, authorWithLookAlikeDigits, worksToSearchFor, ao3SearchUrl } from './parse.js';
 import { lineTextWithoutLockIcon } from './ocr.js';
 
 const workPage = `Stats:
@@ -431,3 +431,11 @@ assert.deepEqual(
   'the strip between two summary lines, without the junk read in the photo at their ends',
 );
 assert.equal(findGapBetweenTextLines(summaryBesideAPhoto.slice(0, 2)), null, 'a title line with two words and one text line: no two lines of text');
+
+assert.equal(
+  ao3SearchUrl({ title: 'Don’t Call It (I\'ll Wait) an Example', author: 'example_author' }),
+  'https://archiveofourown.org/works/search?work_search%5Btitle%5D=Call+It+Wait%29+an+Example&work_search%5Bcreators%5D=example_author',
+  'words with an apostrophe, curly or straight, are left out of the search',
+);
+assert.equal(ao3SearchUrl({ title: "Don't", author: null }), 'https://archiveofourown.org/works/search?work_search%5Btitle%5D=Don%27t', 'a title of such words only is searched as read');
+assert.equal(ao3SearchUrl({ title: null, author: 'example_author' }), 'https://archiveofourown.org/works/search?work_search%5Bcreators%5D=example_author', 'an author alone');

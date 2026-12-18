@@ -91,7 +91,7 @@
           async src="//gc.zgo.at/count.js"></script>
   <script src="lib/tesseract.min.js"></script>
   <script type="module">
-    import { worksToSearchFor } from './parse.js';
+    import { worksToSearchFor, ao3SearchUrl } from './parse.js';
     import { readAo3Screenshot } from './ocr.js';
 
     const statusLine = document.getElementById('status');
@@ -203,12 +203,9 @@
     // Links only: AO3 is not contacted until someone taps one.
     function addSearchLinks(guesses, linkList) {
       guesses.forEach(({ title, author }, guessNumber) => {
-        const searchFields = {};
-        if (title) searchFields['work_search[title]'] = title;
-        if (author) searchFields['work_search[creators]'] = author;
         const searchLink = document.createElement('a');
         searchLink.className = guessNumber === 0 ? 'search' : 'search other';
-        searchLink.href = 'https://archiveofourown.org/works/search?' + new URLSearchParams(searchFields);
+        searchLink.href = ao3SearchUrl({ title, author });
         searchLink.target = '_blank';
         searchLink.rel = 'noopener';
         const searchedFor = title ? [`“${title}”`, author && `by ${author}`].filter(Boolean).join(' ') : `everything by ${author}`;

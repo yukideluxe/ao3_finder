@@ -107,6 +107,7 @@ After changing any file, click the reload button for the extension on the same p
 
 ## Known limits
 
+- **Words with an apostrophe are left out of the AO3 search,** such as "Don’t" or "I'll". AO3 only finds them when the apostrophe is the same kind as in the work's own title, curly or straight, and the read does not tell which it is. The rest of the title and the author still find the work. A title with few other words can match several works; the click then opens the search page.
 - **A big title is read up to three times,** at full size and shrunk to two sizes, because each size has its own misreads ("I’ll" as "ru", "a year" as "ayear", "it)" as "1t)"). The two shrunk reads are compared with the full-size one and the closer one is used. When all three misread the same word, the title is wrong.
 - **A card in a collage whose "Summary:" is not read** is still found when two lines of its text follow each other and are read clearly. The cost: any picture with a paragraph in a box of its own, AO3 or not, is read a second time.
 - **Large decorative title fonts can be misread.** In one test screenshot a word in the title came out as three broken pieces. The button still appears, and when the author was read correctly the click ends on the list of their works.

@@ -189,12 +189,7 @@ function addBadge(image, work) {
   // title and author as read, then the other guesses (see worksToSearchFor in parse.js).
   // A guess can lack the title or the author, as can the work itself: a comment in the
   // inbox shows the title but not the author.
-  const searchUrls = [work, ...work.otherGuesses].map(({ title, author }) => {
-    const searchFields = {};
-    if (title) searchFields['work_search[title]'] = title;
-    if (author) searchFields['work_search[creators]'] = author;
-    return 'https://archiveofourown.org/works/search?' + new URLSearchParams(searchFields);
-  });
+  const searchUrls = [work, ...work.otherGuesses].map((guess) => guess.searchUrl);
   const searchUrl = searchUrls[0];
 
   // The badge is a button, not a link: a link to AO3 in the page would let the browser

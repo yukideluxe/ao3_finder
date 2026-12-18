@@ -2,7 +2,7 @@
 // `author` is null when the screenshot does not show it.
 // Loaded by offscreen.js in Chrome, by background.js in Firefox, and by index.html (the phone
 // page). All of them load lib/tesseract.min.js first, which defines the global `Tesseract`.
-import { worksToSearchFor, findWorkHeader, headerLooksCentered, countLinesFarAboveTitle, countWordsNotShared, findGapBetweenTextLines } from './parse.js';
+import { worksToSearchFor, ao3SearchUrl, findWorkHeader, headerLooksCentered, countLinesFarAboveTitle, countWordsNotShared, findGapBetweenTextLines } from './parse.js';
 
 // lib/ is filled by `npm install` (see copy-ocr-files.js) with Tesseract and its English data.
 // One OCR worker, reused for every image. Tesseract queues jobs, so images are read one at a time.
@@ -60,9 +60,10 @@ const MIN_LOCK_BLUE_MARGIN = 60; // how much more blue than red or green a lock 
 const MIN_LOCK_BLUE_SHARE = 0.5;
 
 // The work as read, plus the other guesses to search for when AO3 does not find it
-// (see worksToSearchFor). Null when the text is not an AO3 screenshot.
+// (see worksToSearchFor), each with the address of its AO3 search as `searchUrl`.
+// Null when the text is not an AO3 screenshot.
 function workWithOtherGuesses(ocrText) {
-  const [work, ...otherGuesses] = worksToSearchFor(ocrText);
+  const [work, ...otherGuesses] = worksToSearchFor(ocrText).map((guess) => ({ ...guess, searchUrl: ao3SearchUrl(guess) }));
   return work ? { ...work, otherGuesses } : null;
 }
 

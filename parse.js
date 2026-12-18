@@ -88,6 +88,22 @@ export function worksToSearchFor(ocrText) {
   return guesses.slice(0, MAX_SEARCHES_PER_CLICK);
 }
 
+// The address of AO3's search for one guess of worksToSearchFor.
+export function ao3SearchUrl({ title, author }) {
+  const searchFields = {};
+  if (title) searchFields['work_search[title]'] = titleWithoutApostropheWords(title);
+  if (author) searchFields['work_search[creators]'] = author;
+  return 'https://archiveofourown.org/works/search?' + new URLSearchParams(searchFields);
+}
+
+// AO3's search only finds "Don’t" when its apostrophe is the kind the work's own title has,
+// curly or straight, and the read of a screenshot does not tell the two apart. AO3 looks
+// for each word of the title on its own, so the search finds the work without that word.
+// A title made of such words only is searched as read.
+function titleWithoutApostropheWords(title) {
+  return title.split(/\s+/).filter((word) => !/['‘’]/.test(word)).join(' ') || title;
+}
+
 function readWork(ocrText) {
   const lines = ocrText.split('\n').map((line) => line.trim()).filter(Boolean);
   const hasStatsBox = AO3_STAT_LABELS.filter((label) => ocrText.includes(label)).length >= 2;
