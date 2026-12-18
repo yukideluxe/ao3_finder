@@ -2,7 +2,7 @@
 // `author` is null when the screenshot does not show it.
 // Loaded by offscreen.js in Chrome, by background.js in Firefox, and by index.html (the phone
 // page). All of them load lib/tesseract.min.js first, which defines the global `Tesseract`.
-import { worksToSearchFor, findWorkHeader, headerLooksCentered, countLinesFarAboveTitle } from './parse.js';
+import { worksToSearchFor, findWorkHeader, headerLooksCentered, countLinesFarAboveTitle, countWordsNotShared, findGapBetweenTextLines } from './parse.js';
 
 // lib/ is filled by `npm install` (see copy-ocr-files.js) with Tesseract and its English data.
 // One OCR worker, reused for every image. Tesseract queues jobs, so images are read one at a time.
@@ -30,6 +30,10 @@ const MIN_HEADER_BAND_HEIGHT = 20; // px; anything shorter cannot hold a title a
 // Tesseract misreads letters that are very tall: the big title "it)" alone on a line comes out
 // as "1t)". The title band is shrunk until its typical line is at most this tall.
 const MAX_HEADER_LINE_HEIGHT = 40; // px
+// Shrinking has its own misreads: a big "I’ll" came out as "ru" and "a year" as "ayear".
+// When the shrunk band and the first read disagree, the band is read once more, shrunk
+// less: until its typical line is at most this tall.
+const MAX_LESS_SHRUNK_HEADER_LINE_HEIGHT = 60; // px
 // How far a color is from the background (red + green + blue difference) to be drawn as
 // full black ink. AO3's dark theme shows the author in green about this far from its gray.
 const FULL_INK_COLOR_DIFFERENCE = 90;
@@ -110,7 +114,14 @@ export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
   const { headerStart, headerEnd, hasSummary } = findWorkHeader(lineTexts);
   const hasStatsAboveHeader = headerStart > 0;
   // No work page header to read again: the one read is enough to decide.
-  if (!hasStatsAboveHeader && !hasSummary) return workWithOtherGuesses(wholeImage.text);
+  if (!hasStatsAboveHeader && !hasSummary) {
+    const workFromWholeImage = workWithOtherGuesses(wholeImage.text);
+    if (workFromWholeImage) return workFromWholeImage;
+    // Next to photos Tesseract can skip "Summary:" altogether, though it reads the summary
+    // under it. Cut out the box that text sits in and read that on its own.
+    const textBox = await findTextBoxInPicture(imageBlob, wholeImage.lines);
+    return textBox ? readAo3Screenshot(textBox, onLooksLikeAo3) : null;
+  }
   // Without a stats box, "Summary:" under two lines of text is the only clue. Plenty of
   // other pictures have that too; AO3's centered title and author tell them apart.
   // Without a stats box the header starts at the top of the picture, so a phone's status
@@ -130,31 +141,51 @@ export async function readAo3Screenshot(imageBlob, onLooksLikeAo3 = () => {}) {
 
   // The median, because a line the first read glued to a speck nearby looks far taller.
   const headerLineHeights = lines.slice(titleStart, headerEnd).map((line) => line.bottom - line.top).sort((a, b) => a - b);
-  const typicalLineHeight = headerLineHeights[Math.floor(headerLineHeights.length / 2)];
-  const shrink = typicalLineHeight ? Math.min(1, MAX_HEADER_LINE_HEIGHT / typicalLineHeight) : 1;
-  const band = new OffscreenCanvas(Math.round(picture.width * shrink), Math.round(bandHeight * shrink));
-  band.getContext('2d').drawImage(picture, 0, bandTop, picture.width, bandHeight, 0, 0, band.width, band.height);
+  const typicalLineHeight = headerLineHeights[Math.floor(headerLineHeights.length / 2)] ?? 0;
+  // The band, shrunk until its typical line is at most `maxLineHeight` tall.
+  const drawBand = (maxLineHeight) => {
+    const shrink = Math.min(1, maxLineHeight / (typicalLineHeight || maxLineHeight));
+    const band = new OffscreenCanvas(Math.round(picture.width * shrink), Math.round(bandHeight * shrink));
+    band.getContext('2d').drawImage(picture, 0, bandTop, picture.width, bandHeight, 0, 0, band.width, band.height);
+    return band;
+  };
+  const colorsOf = (band) => band.getContext('2d').getImageData(0, 0, band.width, band.height);
+  // The band's lines of text. `bandColors` are the band's own colors, to spot the lock icon.
+  const readBandLines = async (band, bandColors) => {
+    const bandLines = (await readTextLines(worker, await band.convertToBlob())).lines;
+    return bandLines.map((line) => lineTextWithoutLockIcon(line, bandColors).trim()).filter(Boolean);
+  };
+  // The work when the header lines of the first read are swapped for the band's lines.
+  const workWithHeaderLines = (headerLines) =>
+    workWithOtherGuesses([...lineTexts.slice(0, headerStart), ...headerLines, ...lineTexts.slice(headerEnd)].join('\n'));
+
+  const band = drawBand(MAX_HEADER_LINE_HEIGHT);
+  // The band's colors as they are now: the last read below redraws the band in black and white.
+  const bandColors = colorsOf(band);
+  let headerLines = await readBandLines(band, bandColors);
+
+  // The first read and the shrunk band disagree on a word: one of them misread it. A band
+  // shrunk less is the third opinion, and wins when it is closer to the first read.
+  // A tie keeps the more shrunk band: it is the one that gets very tall letters right.
+  const firstReadHeaderLines = lineTexts.slice(titleStart, headerEnd);
+  const wordsNotSharedWithFirstRead = countWordsNotShared(headerLines, firstReadHeaderLines);
+  if (wordsNotSharedWithFirstRead > 0 && typicalLineHeight > MAX_HEADER_LINE_HEIGHT) {
+    const lessShrunkBand = drawBand(MAX_LESS_SHRUNK_HEADER_LINE_HEIGHT);
+    const lessShrunkHeaderLines = await readBandLines(lessShrunkBand, colorsOf(lessShrunkBand));
+    if (countWordsNotShared(lessShrunkHeaderLines, firstReadHeaderLines) < wordsNotSharedWithFirstRead) headerLines = lessShrunkHeaderLines;
+  }
   picture.close(); // frees the decoded picture now instead of whenever the browser gets to it
 
-  // The band's colors as they are now: the third read below redraws the band in black and white.
-  const bandColors = band.getContext('2d').getImageData(0, 0, band.width, band.height);
-
-  // The work when the header lines of the first read are swapped for the band's lines.
-  const readWorkWithHeaderFromBand = async () => {
-    const bandLines = (await readTextLines(worker, await band.convertToBlob())).lines;
-    const headerLines = bandLines.map((line) => lineTextWithoutLockIcon(line, bandColors).trim()).filter(Boolean);
-    return workWithOtherGuesses([...lineTexts.slice(0, headerStart), ...headerLines, ...lineTexts.slice(headerEnd)].join('\n'));
-  };
-  const workFromBand = await readWorkWithHeaderFromBand();
+  const workFromBand = workWithHeaderLines(headerLines);
   if (workFromBand) return workFromBand;
 
-  // Third read, only when the second found no title and author: the band again, redrawn so
-  // that text in a faint color shows (see redrawAsBlackInkOnWhite).
-  // ponytail: a faint author under a title of two or more lines is not caught: the second
-  // read succeeds with the title's last line as the author. Always redrawing would catch it,
+  // Last read, only when the ones above found no title and author: the band again, redrawn
+  // so that text in a faint color shows (see redrawAsBlackInkOnWhite).
+  // ponytail: a faint author under a title of two or more lines is not caught: the read
+  // above succeeds with the title's last line as the author. Always redrawing would catch it,
   // but borders and buttons then come out as black shapes and add junk to other titles.
   redrawAsBlackInkOnWhite(band);
-  return (await readWorkWithHeaderFromBand()) ?? workWithOtherGuesses(wholeImage.text);
+  return workWithHeaderLines(await readBandLines(band, bandColors)) ?? workWithOtherGuesses(wholeImage.text);
 }
 
 // The line's text without the lock icon in front of it. The line starts with the lock when
@@ -185,24 +216,51 @@ async function findAo3BoxInPicture(imageBlob, words) {
   const label = words.find((word) => SUMMARY_LABEL_WORD.test(word.text) && word.confidence >= MIN_LABEL_CONFIDENCE);
   if (!label) return null;
 
+  // The row through the middle of "Summary:" is plain background on both sides of the word.
+  // The background is the most common color in the empty margin left of it. One pixel next
+  // to the word is not enough: a JPEG leaves gray smudges around letters.
+  const labelHeight = label.bbox.y1 - label.bbox.y0;
+  const marginLeft = Math.max(0, label.bbox.x0 - labelHeight);
+  return cutOutPlainBox(imageBlob, {
+    row: Math.round((label.bbox.y0 + label.bbox.y1) / 2),
+    walkLeftFrom: label.bbox.x0 - EDGE_WIDTH,
+    walkRightFrom: label.bbox.x1 + EDGE_WIDTH,
+    backgroundArea: { left: marginLeft, top: label.bbox.y0, width: Math.max(1, label.bbox.x0 - marginLeft), height: labelHeight },
+  });
+}
+
+// The same box, found without "Summary:": the empty row between two lines of text is plain
+// background from one side of the box to the other. Null when there are no such lines, the
+// text fills the picture, or the plain color ends before the text does (text over a photo).
+// ponytail: any picture with a paragraph in a box of its own is read a second time, AO3 or
+// not. Only the first two such lines are tried.
+async function findTextBoxInPicture(imageBlob, lines) {
+  const gap = findGapBetweenTextLines(lines);
+  if (!gap) return null;
+  return cutOutPlainBox(imageBlob, {
+    row: Math.round((gap.top + gap.bottom) / 2),
+    walkLeftFrom: gap.textLeft,
+    walkRightFrom: gap.textLeft,
+    backgroundArea: { left: gap.textLeft, top: gap.top, width: gap.textRight - gap.textLeft, height: gap.bottom - gap.top },
+    mustReachRight: gap.textRight,
+  });
+}
+
+// Walks out from `row`, to the left and to the right, until the background color ends, then
+// up and down the left margin. Returns the box found as a PNG blob, or null when it is the
+// whole picture or ends left of `mustReachRight`.
+async function cutOutPlainBox(imageBlob, { row, walkLeftFrom, walkRightFrom, backgroundArea, mustReachRight = 0 }) {
   const picture = await createImageBitmap(imageBlob);
   const canvas = new OffscreenCanvas(picture.width, picture.height);
   const context = canvas.getContext('2d', { willReadFrequently: true });
   context.drawImage(picture, 0, 0);
   picture.close();
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  const background = mostCommonColor(context.getImageData(backgroundArea.left, backgroundArea.top, backgroundArea.width, backgroundArea.height));
 
-  // The background is the most common color in the empty margin left of "Summary:". One
-  // pixel next to the word is not enough: a JPEG leaves gray smudges around letters.
-  const labelHeight = label.bbox.y1 - label.bbox.y0;
-  const marginLeft = Math.max(0, label.bbox.x0 - labelHeight);
-  const marginWidth = Math.max(1, label.bbox.x0 - marginLeft);
-  const background = mostCommonColor(context.getImageData(marginLeft, label.bbox.y0, marginWidth, labelHeight));
-
-  // The row through the middle of "Summary:" is plain background on both sides of the word.
-  const labelMiddle = Math.round((label.bbox.y0 + label.bbox.y1) / 2);
-  const left = lastBackgroundPixel(pixels, background, label.bbox.x0 - EDGE_WIDTH, labelMiddle, -1, 0);
-  const right = lastBackgroundPixel(pixels, background, label.bbox.x1 + EDGE_WIDTH, labelMiddle, 1, 0);
+  const left = lastBackgroundPixel(pixels, background, walkLeftFrom, row, -1, 0);
+  const right = lastBackgroundPixel(pixels, background, walkRightFrom, row, 1, 0);
+  if (right < mustReachRight) return null;
   const isNarrow = right - left < pixels.width * MAX_BOX_SHARE_OF_WIDTH;
   const minSideGap = pixels.width * MIN_SIDE_GAP_SHARE;
   const isClearOfBothSides = left > minSideGap && right < pixels.width - 1 - minSideGap;
@@ -210,8 +268,8 @@ async function findAo3BoxInPicture(imageBlob, words) {
 
   // The box's left margin is empty, so walking up and down it finds the top and bottom.
   const marginX = left + EDGE_WIDTH;
-  const top = lastBackgroundPixel(pixels, background, marginX, labelMiddle, 0, -1);
-  const bottom = lastBackgroundPixel(pixels, background, marginX, labelMiddle, 0, 1);
+  const top = lastBackgroundPixel(pixels, background, marginX, row, 0, -1);
+  const bottom = lastBackgroundPixel(pixels, background, marginX, row, 0, 1);
 
   const box = new OffscreenCanvas(right - left + 1, bottom - top + 1);
   box.getContext('2d').drawImage(canvas, left, top, box.width, box.height, 0, 0, box.width, box.height);

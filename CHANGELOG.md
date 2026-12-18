@@ -4,6 +4,8 @@ What changed in each version of AO3 Finder. The version is the one shown in the 
 
 ## Not released yet
 
+- **Big titles misread after shrinking.** A big title is shrunk before it is read a second time, and the shrinking changed some words: "I’ll Borrow an Example" came out as "ru Borrow an Example" and "a year of examples" as "ayear of examples". When the shrunk read and the first read disagree, the title is now read once more, shrunk less, and the read that agrees more with the first one is used.
+- **Collage cards where "Summary:" is not read.** Next to photos, the text reader sometimes skips the word "Summary:", and the extension used that word to find the AO3 card in a collage, so the picture got no button. The card is now also found from the gap between two lines of its summary.
 - **A license.** AO3 Finder is now licensed under the GNU General Public License, version 3 or later. Before, it had no license, which meant nobody was allowed to reuse the code. The license text ships in the store package from the next version on.
 
 ## 1.3 (2026-12-11)

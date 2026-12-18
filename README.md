@@ -107,6 +107,8 @@ After changing any file, click the reload button for the extension on the same p
 
 ## Known limits
 
+- **A big title is read up to three times,** at full size and shrunk to two sizes, because each size has its own misreads ("I’ll" as "ru", "a year" as "ayear", "it)" as "1t)"). The two shrunk reads are compared with the full-size one and the closer one is used. When all three misread the same word, the title is wrong.
+- **A card in a collage whose "Summary:" is not read** is still found when two lines of its text follow each other and are read clearly. The cost: any picture with a paragraph in a box of its own, AO3 or not, is read a second time.
 - **Large decorative title fonts can be misread.** In one test screenshot a word in the title came out as three broken pieces. The button still appears, and when the author was read correctly the click ends on the list of their works.
 - **A digit `1` in the middle of an author name can be read as a letter `l`, and a `9` as a `g`.** Only look-alike letters at the end of a name or next to a digit are retried as digits. The title-only search covers the rest.
 - **Several underscores in a row in an author name** (`some___name`) come back as one when they are read as a space.

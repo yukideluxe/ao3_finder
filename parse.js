@@ -238,6 +238,40 @@ export function countLinesFarAboveTitle(positionedLines, headerStart, headerEnd)
   return linesFarAbove;
 }
 
+// How many words one list of lines has that the other lacks, counted both ways. Only letters
+// and digits count, in any case: of the same title, one read gives "I’ll" and "That)" and
+// another "I'll" and "That".
+export function countWordsNotShared(lines, otherLines) {
+  const wordsOf = (someLines) => new Set(someLines.join(' ').toLowerCase().split(/\s+/).map((word) => word.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean));
+  return wordsOf(lines).symmetricDifference(wordsOf(otherLines)).size;
+}
+
+// A line counts as text when Tesseract is sure of this many of its words.
+const MIN_SURE_WORDS_IN_A_TEXT_LINE = 3;
+const MIN_SURE_WORD_CONFIDENCE = 90; // junk read in a photo next to the text mostly scores lower
+
+// The empty strip between the first two lines of text that follow each other, as
+// { top, bottom, textLeft, textRight } in pixels, or null when there are no such lines.
+// `textLeft` is where the lower line starts and `textRight` where the longer line ends.
+// Only words Tesseract is sure of count, so junk glued to a line's end is left out.
+//
+// `ocrLines` are Tesseract lines: { words: [{ text, confidence, bbox: { x0, y0, x1, y1 } }] }.
+export function findGapBetweenTextLines(ocrLines) {
+  const sureWordsOf = (line) => line.words.filter((word) => word.confidence >= MIN_SURE_WORD_CONFIDENCE && HAS_A_WORD.test(word.text));
+  for (let lineNumber = 0; lineNumber + 1 < ocrLines.length; lineNumber++) {
+    const wordsAbove = sureWordsOf(ocrLines[lineNumber]);
+    const wordsBelow = sureWordsOf(ocrLines[lineNumber + 1]);
+    if (wordsAbove.length < MIN_SURE_WORDS_IN_A_TEXT_LINE || wordsBelow.length < MIN_SURE_WORDS_IN_A_TEXT_LINE) continue;
+
+    const top = Math.max(...wordsAbove.map((word) => word.bbox.y1));
+    const bottom = Math.min(...wordsBelow.map((word) => word.bbox.y0));
+    if (bottom <= top) continue; // the lines overlap: no empty strip between them
+    const textRight = Math.max(...[...wordsAbove, ...wordsBelow].map((word) => word.bbox.x1));
+    return { top, bottom, textLeft: wordsBelow[0].bbox.x0, textRight };
+  }
+  return null;
+}
+
 // An AO3 user name has only letters, digits and underscores, so a space in one is an
 // underscore OCR missed: a thin underscore reads as "sample author" or "sample_ author".
 // Spaces stay in "Pen Name (user_name)" and "first_author, second_author": a pen name can

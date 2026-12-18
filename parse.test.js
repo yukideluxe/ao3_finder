@@ -1,7 +1,7 @@
 // Every work, author and character below is made up. The line breaks and stats layout
 // copy what the OCR produces for real AO3 screenshots.
 import assert from 'node:assert/strict';
-import { parseAo3Screenshot, headerLooksCentered, countLinesFarAboveTitle, authorWithLookAlikeDigits, worksToSearchFor } from './parse.js';
+import { parseAo3Screenshot, headerLooksCentered, countLinesFarAboveTitle, countWordsNotShared, findGapBetweenTextLines, authorWithLookAlikeDigits, worksToSearchFor } from './parse.js';
 import { lineTextWithoutLockIcon } from './ocr.js';
 
 const workPage = `Stats:
@@ -411,3 +411,23 @@ const titleOnTwoLinesThenAuthor = [
   { text: 'sampleauthor', left: 170, top: 290, bottom: 317 },
 ];
 assert.equal(countLinesFarAboveTitle(titleOnTwoLinesThenAuthor, 0, 3), 0, 'the lines of a wrapped title are close together and all stay');
+
+// Two reads of the same made-up header: which one is closer to a third read?
+const firstReadOfHeader = ['I\'ll Borrow', 'An Example', 'sampleauthor'];
+assert.equal(countWordsNotShared(['ru Borrow', 'An Example', 'sampleauthor'], firstReadOfHeader), 2, '"ru" is in one read and "I\'ll" in the other');
+assert.equal(countWordsNotShared(['I’ll borrow', 'An Example)', 'sampleauthor'], firstReadOfHeader), 0, 'the kind of apostrophe, a bracket and capitals do not count');
+assert.equal(countWordsNotShared(['I\'ll Borrow', 'An Example'], firstReadOfHeader), 1, 'a read that lost the author line is not closer');
+
+// A made-up summary beside a photo, as Tesseract returns it: words with boxes and confidence.
+const ocrLine = (top, bottom, ...words) => ({ words: words.map(([text, x0, x1, confidence = 96]) => ({ text, confidence, bbox: { x0, y0: top, x1, y1: bottom } })) });
+const summaryBesideAPhoto = [
+  ocrLine(100, 140, ['Example', 400, 560], ['Title', 580, 680], ['5', 990, 1000, 69]), // two sure words: not enough
+  ocrLine(200, 228, ['Sam', 330, 380], ['has', 394, 440], ['spent', 455, 530], ['years', 545, 620], ['fa', 930, 980, 35]),
+  ocrLine(243, 271, ['building', 332, 440], ['a', 453, 466], ['made-up', 480, 590], ['career', 600, 690], ['as', 700, 730], ['\\', 999, 1011, 92]),
+];
+assert.deepEqual(
+  findGapBetweenTextLines(summaryBesideAPhoto),
+  { top: 228, bottom: 243, textLeft: 332, textRight: 730 },
+  'the strip between two summary lines, without the junk read in the photo at their ends',
+);
+assert.equal(findGapBetweenTextLines(summaryBesideAPhoto.slice(0, 2)), null, 'a title line with two words and one text line: no two lines of text');
